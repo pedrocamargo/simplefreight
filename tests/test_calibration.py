@@ -122,6 +122,15 @@ def test_counts_that_say_nothing_leave_the_rates(model):
     assert report.loc["trades", "from_counts"] < 0.01
 
 
+def test_a_repeated_fit_stays_put(model):
+    """With volumes that grew as the rates did, fitting again changes nothing, though the counts say little"""
+    table = pd.DataFrame({"count": [130.0, 90.0, 60.0], "trades": [90.0, 60.0, 50.0], "deliveries": [30.0, 5.0, 40.0]})
+    first = model.fit_to_counts(table)
+    table[first.index] *= first["factor"]
+    again = model.fit_to_counts(table, applied=first["factor"])
+    np.testing.assert_allclose(again["factor"], 1, atol=1e-5)
+
+
 @pytest.mark.parametrize(
     ("rows", "message"),
     [

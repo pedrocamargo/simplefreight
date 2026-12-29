@@ -272,7 +272,9 @@ class FreightModel:
         """
         return _calibration.calibrate(self, targets, max_iterations, tolerance, zone_stops)
 
-    def fit_to_counts(self, counts: str | Path | pd.DataFrame, spread: float = 0.5) -> pd.DataFrame:
+    def fit_to_counts(
+        self, counts: str | Path | pd.DataFrame, spread: float = 0.5, applied: pd.Series | None = None
+    ) -> pd.DataFrame:
         """Scale the rates of the segments to traffic counts, given their volumes at the count sites
 
         The volumes are those of an assignment of `trip_matrices(period, by="segment")` of the last run. Counts tell how
@@ -286,6 +288,9 @@ class FreightModel:
             count doesn't include it. Segments without a column keep their rates.
         spread : float
             How far the rates may be from right before seeing the counts: about the standard deviation of the factors.
+        applied : Series, optional
+            When fitting again after a run with the rates of an earlier fit: the product of the `factor` of the fits so
+            far. `spread` then stays about the first rates. Without it, segments of which the counts say little drift.
 
         Returns
         -------
@@ -294,7 +299,7 @@ class FreightModel:
             it comes from the counts rather than from `spread`: near 0, they say nothing about the segment. The counts
             with the volumes `before` and `after` are in `attrs["counts"]`.
         """
-        return _calibration.fit_to_counts(self.settings, counts, spread)
+        return _calibration.fit_to_counts(self.settings, counts, spread, applied)
 
     def write_settings(self, path: str | Path) -> None:
         """Write the settings with their current values; the files that they name stay relative to the file's folder"""

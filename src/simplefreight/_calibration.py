@@ -206,7 +206,9 @@ def _move(lever: str, sections: list[dict], goal: float, value: float, size: flo
                 stop[name] *= factor
 
 
-def fit_to_counts(settings: Settings, counts: str | Path | pd.DataFrame, spread: float) -> pd.DataFrame:
+def fit_to_counts(
+    settings: Settings, counts: str | Path | pd.DataFrame, spread: float, applied: pd.Series | None
+) -> pd.DataFrame:
     """`FreightModel.fit_to_counts`"""
     table = counts if isinstance(counts, pd.DataFrame) else read_table(Path(counts), "counts")
     names = [name for name in settings.segments if name in table]
@@ -219,13 +221,14 @@ def fit_to_counts(settings: Settings, counts: str | Path | pd.DataFrame, spread:
 
     use = volume.sum(axis=1) > 0
     prior, factor = 1 / spread**2, np.ones(len(names))
+    earlier = np.ones(len(names)) if applied is None else applied[names].to_numpy(np.float64)
     for _ in range(10_000):
         # Counts are taken to vary by as much around the model as they do at its best, in proportion to their size
         modelled = (other + volume @ factor)[use]
         geh_squared = 2 * (modelled - count[use]) ** 2 / (modelled + count[use])
         noise = max(geh_squared.sum() / max(use.sum() - len(names), 1), 1.0)
         pull = factor * (volume[use].T @ (count[use] / modelled))
-        before, factor = factor, (prior + pull / noise) / (prior + volume[use].sum(axis=0) / noise)
+        before, factor = factor, (prior + pull / noise) / (prior * earlier + volume[use].sum(axis=0) / noise)
         if np.abs(factor / before - 1).max() < 1e-7:
             break
     of_prior = prior / factor**2
