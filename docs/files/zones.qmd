@@ -9,6 +9,8 @@ execute:
 A row per zone, with `zone_id`, a whole number that is not repeated, and any numeric columns. The
 [rates and sizes](settings.qmd#segments) name the columns that they use. Those may not be empty or below 0.
 
+The [synthetic firms](../synthesis/index.qmd#model) of a region become columns of this table too.
+
 In an AequilibraE project, `zone_id` is also the id of the zone's centroid in the network.
 
 ## In the project's database

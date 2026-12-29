@@ -16,6 +16,8 @@ feedback loop.
   low-emission zones and daily charges.
 - [Little random noise](https://pedrocamargo.github.io/simplefreight/concepts/keyed-draws.html): the same vehicle draws
   the same numbers in a base and in its scenarios.
+- [Synthetic firms](https://pedrocamargo.github.io/simplefreight/synthesis/index.html) by zone, industry and size, from a
+  full business register or from a few totals and the sizes of firms elsewhere.
 - [Calibration](https://pedrocamargo.github.io/simplefreight/concepts/calibration.html) to totals, zone totals and traffic
   counts.
 
