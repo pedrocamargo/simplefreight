@@ -161,7 +161,7 @@ than the usual one, and the 50 neighbours are found in one pass over the stops.
 | 3 | Planned tours | No tour over its limits; every stop served once | Done, on free-flow times |
 | 4 | Calibration | Reaches its targets on made-up data | Done; the profile of the day, traffic counts and zone totals added after step 5 |
 | 5 | Use in the Toowoomba model, beside today's gravity step | Runs in the feedback loop to the same gap | Done in a copy, on made-up values: [trials/toowoomba](../trials/toowoomba/README.md) |
-| 6 | Documentation and an example | Made-up values clearly marked | README only |
+| 6 | Documentation and an example | Made-up values clearly marked | Done: `docs/` and `models/mount_isa` |
 
 ## Assumed unless the owner says otherwise
 

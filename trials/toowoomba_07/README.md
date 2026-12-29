@@ -73,8 +73,6 @@ Installed in `Models/toowoomba_07` with these steps:
 
 ## Not covered
 
-- **Notebooks 06, 06b, 07 and 07b** still write the old truck and road settings: running them again would undo the changes,
-  and 07b stops at `scale`, now one value a class.
 - **The Word report in `reports/`** was finished by hand. The changed text goes to `development/model_report/` only.
 - **A new calibration of the demand** needs the two truck scales set again: `python check.py scale RUN`.
 - **The example in the simpletour repository** has the older model.
