@@ -1,0 +1,84 @@
+# Written by survey.py from São Paulo's freight survey: goods only. The minutes at a stop and the effect of
+# hours on going on are assumptions. See README.md.
+seed: 1
+threads: 3
+zones: {database: project/project_database.sqlite, table: zones}
+periods:
+  early: [3, 6]
+  am_peak: [6, 8]
+  am_shoulder: [8, 10]
+  midday: [10, 16]
+  pm_shoulder: [16, 17]
+  pm_peak: [17, 19]
+  evening: [19, 21]
+  night: [21, 3]
+classes: [lcv, truck_small, truck_medium, truck_large]
+segments:
+  vans:
+    class: lcv
+    tour: sequential
+    vehicle_days: {root_jobs_construction: 0.06261, root_jobs_manufacturing: 0.07415, root_jobs_repair: 0.21695, root_jobs_utilities_waste: 0.01011,
+      root_jobs_wholesale: 0.07644, root_jobs_supermarkets: 0.00989, root_jobs_other_retail: 0.05157, root_jobs_road_freight: 0.18799,
+      root_jobs_storage_other_transport: 0.11024, root_jobs_food_lodging: 0.01923, root_jobs_services: 0.03306}
+    start_hours: {0: 0.0001, 1: 0.0001, 2: 0.0001, 3: 0.0001, 4: 0.0001, 5: 0.0091, 6: 0.0091, 7: 0.1113, 8: 0.1113, 9: 0.1113,
+      10: 0.0686, 11: 0.0686, 12: 0.0686, 13: 0.0686, 14: 0.1198, 15: 0.1198, 16: 0.0339, 17: 0.0339, 18: 0.0339, 19: 0.0085,
+      20: 0.0085, 21: 0.0048, 22: 0.0048, 23: 0.0048}
+    next_stop:
+      size: {root_jobs_construction: 1.4246, root_jobs_manufacturing: 1.2075, root_jobs_repair: 6.187, root_jobs_utilities_waste: 0.1257,
+        root_jobs_wholesale: 0.6164, root_jobs_supermarkets: 0.1124, root_jobs_other_retail: 1.17, root_jobs_road_freight: 0.8715,
+        root_jobs_storage_other_transport: 2.3529, root_jobs_food_lodging: 1.1711, root_jobs_services: 1.5044, households: 0.0379}
+      time: -0.0411
+      time_to_end: -0.0411
+    go_on: {constant: 1.459, hours: -0.05}
+    stop_minutes: 15
+  small_trucks:
+    class: truck_small
+    tour: sequential
+    vehicle_days: {root_jobs_construction: 0.00522, root_jobs_manufacturing: 0.02924, root_jobs_repair: 0.0497, root_jobs_utilities_waste: 0.05665,
+      root_jobs_wholesale: 0.06824, root_jobs_supermarkets: 0.00065, root_jobs_other_retail: 0.00444, root_jobs_road_freight: 0.22963,
+      root_jobs_storage_other_transport: 0.04406, root_jobs_food_lodging: 0.00091, root_jobs_services: 8.0e-05}
+    start_hours: {0: 0.0011, 1: 0.0011, 2: 0.0011, 3: 0.0011, 4: 0.0011, 5: 0.1571, 6: 0.1571, 7: 0.0778, 8: 0.0778, 9: 0.0778,
+      10: 0.0545, 11: 0.0545, 12: 0.0545, 13: 0.0545, 14: 0.068, 15: 0.068, 16: 0.0264, 17: 0.0264, 18: 0.0264, 19: 0.0036,
+      20: 0.0036, 21: 0.0023, 22: 0.0023, 23: 0.0023}
+    next_stop:
+      size: {root_jobs_construction: 0.9405, root_jobs_manufacturing: 1.3622, root_jobs_repair: 4.3012, root_jobs_utilities_waste: 0.3461,
+        root_jobs_wholesale: 1.5001, root_jobs_supermarkets: 2.7332, root_jobs_other_retail: 2.1051, root_jobs_road_freight: 0.9202,
+        root_jobs_storage_other_transport: 0.4539, root_jobs_food_lodging: 2.508, root_jobs_services: 0.544, households: 0.0284}
+      time: -0.0241
+      time_to_end: -0.0241
+    go_on: {constant: 2.026, hours: -0.05}
+    stop_minutes: 25
+  medium_trucks:
+    class: truck_medium
+    tour: sequential
+    vehicle_days: {root_jobs_construction: 0.00372, root_jobs_manufacturing: 0.00991, root_jobs_utilities_waste: 0.13463,
+      root_jobs_wholesale: 0.05838, root_jobs_other_retail: 0.00311, root_jobs_road_freight: 0.38954, root_jobs_storage_other_transport: 0.06613,
+      root_jobs_food_lodging: 0.00079, root_jobs_services: 0.00199}
+    start_hours: {0: 0.0113, 1: 0.0113, 2: 0.0113, 3: 0.0113, 4: 0.0113, 5: 0.0351, 6: 0.0351, 7: 0.0915, 8: 0.0915, 9: 0.0915,
+      10: 0.0499, 11: 0.0499, 12: 0.0499, 13: 0.0499, 14: 0.1019, 15: 0.1019, 16: 0.0435, 17: 0.0435, 18: 0.0435, 19: 0.0093,
+      20: 0.0093, 21: 0.0153, 22: 0.0153, 23: 0.0153}
+    next_stop:
+      size: {root_jobs_construction: 0.6861, root_jobs_manufacturing: 3.3862, root_jobs_repair: 0.5286, root_jobs_utilities_waste: 41.1655,
+        root_jobs_wholesale: 2.8047, root_jobs_supermarkets: 0.6969, root_jobs_other_retail: 1.2839, root_jobs_road_freight: 5.5409,
+        root_jobs_storage_other_transport: 0.6814, root_jobs_food_lodging: 0.7231, root_jobs_services: 0.5225, households: 0.0284}
+      time: -0.0241
+      time_to_end: -0.0241
+    go_on: {constant: 0.352, hours: -0.05}
+    stop_minutes: 40
+  large_trucks:
+    class: truck_large
+    tour: sequential
+    vehicle_days: {root_jobs_manufacturing: 0.00071, root_jobs_repair: 0.00436, root_jobs_utilities_waste: 0.00172, root_jobs_wholesale: 0.00119,
+      root_jobs_supermarkets: 0.0002, root_jobs_other_retail: 5.0e-05, root_jobs_road_freight: 0.01076, root_jobs_storage_other_transport: 0.00159,
+      root_jobs_services: 4.0e-05}
+    start_hours: {0: 0.0113, 1: 0.0113, 2: 0.0113, 3: 0.0113, 4: 0.0113, 5: 0.0351, 6: 0.0351, 7: 0.0915, 8: 0.0915, 9: 0.0915,
+      10: 0.0499, 11: 0.0499, 12: 0.0499, 13: 0.0499, 14: 0.1019, 15: 0.1019, 16: 0.0435, 17: 0.0435, 18: 0.0435, 19: 0.0093,
+      20: 0.0093, 21: 0.0153, 22: 0.0153, 23: 0.0153}
+    next_stop:
+      size: {root_jobs_construction: 0.2847, root_jobs_manufacturing: 1.3148, root_jobs_repair: 3.0505, root_jobs_wholesale: 3.9724,
+        root_jobs_supermarkets: 2.3507, root_jobs_other_retail: 2.5814, root_jobs_road_freight: 10.0375, root_jobs_storage_other_transport: 1.286,
+        root_jobs_services: 0.2121, households: 0.0284}
+      time: -0.0241
+      time_to_end: -0.0241
+    go_on: {constant: 2.215, hours: -0.05}
+    stop_minutes: 60

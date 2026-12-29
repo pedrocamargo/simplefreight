@@ -1,0 +1,19 @@
+.venv/
+build/
+builddir/
+dist/
+wheelhouse/
+__pycache__/
+*.pyc
+*.pyd
+*.so
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# The copies of city models that the trials run, with their results
+/trials/*/runs/
+/trials/*/work/
+/trials/*/project/
+/trials/*/demand_results/
+/trials/toowoomba/truck_map.html
+/trials/toowoomba_07/*/

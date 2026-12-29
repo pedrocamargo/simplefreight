@@ -1,0 +1,16 @@
+simplefreight
+Copyright (c) 2026 Pedro Camargo. All rights reserved, but for the rights granted below.
+
+simplefreight is dual-licensed. You may use it under one of these licences, at your option:
+
+1. The GNU Affero General Public License, as published by the Free Software Foundation, version 3 or, at your option,
+   any later version. Its text is in COPYING.
+
+2. A commercial (proprietary) licence, under a written agreement with the copyright holder, for those who can't or
+   don't want to follow the terms of the first. See LICENSE-COMMERCIAL.md. Without a signed agreement, only the first
+   licence applies.
+
+Under the first licence, simplefreight is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the licence for details.
+
+SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-simplefreight-commercial

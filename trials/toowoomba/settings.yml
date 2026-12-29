@@ -1,0 +1,62 @@
+# Made-up values, to try simplefreight in the Toowoomba model: not estimated, and not taken from any source.
+# trial.py then scales the rates of each class so that its daily km are those of the model's gravity step, and writes
+# the result to runs/tours/freight/calibrated.yml.
+seed: 1
+threads: 3
+replications: 5
+zones: {database: ../project_database.sqlite, table: zones}
+periods: {early: [3, 6], am1: [6, 7], am2: [7, 8], am3: [8, 9], midday: [9, 15], pm1: [15, 16], pm2: [16, 19], night: [19, 3]}
+classes: [lcv, mcv, hcv]
+segments:
+  trades: # construction and farm utes and vans, half of them kept at home overnight
+    class: lcv
+    tour: sequential
+    vehicle_days: {jobs_agriculture_mining_construction: 0.5}
+    start_hours: {5: 0.1, 6: 0.4, 7: 0.35, 8: 0.1, 9: 0.05}
+    driver_home: {start: 0.5, end: 0.5, size: {households: 1}, time: -0.05}
+    next_stop: {size: {households: 1, emp_retail: 0.5, emp_industrial: 0.5}, time: -0.08, time_to_end: -0.03, charge: -0.1}
+    go_on: {constant: 1.5, hours: -0.25}
+    stop_minutes: 60
+  services: # cleaning, repairs, care and sales
+    class: lcv
+    tour: sequential
+    vehicle_days: {emp_service: 0.06, emp_office: 0.08, emp_retail: 0.06, emp_other: 0.06}
+    start_hours: {7: 0.2, 8: 0.4, 9: 0.2, 10: 0.1, 13: 0.1}
+    next_stop: {size: {households: 0.5, emp_office: 1, emp_service: 1, emp_retail: 1}, time: -0.08, time_to_end: -0.03, charge: -0.1}
+    go_on: {constant: 1.8, hours: -0.35}
+    stop_minutes: 35
+  couriers:
+    class: lcv
+    tour: planned
+    stops: {jobs_manufacturing_transport_wholesale: 1.5}
+    start_hours: {7: 0.4, 8: 0.4, 12: 0.2}
+    next_stop: {size: {households: 1, emp_retail: 2, emp_office: 1}, time: -0.05}
+    max_stops: 40
+    max_hours: 8
+    stop_minutes: 6
+  rigid_deliveries:
+    class: mcv
+    tour: planned
+    stops: {jobs_manufacturing_transport_wholesale: 0.8, emp_retail: 0.1}
+    start_hours: {4: 0.1, 5: 0.2, 6: 0.3, 7: 0.2, 10: 0.1, 12: 0.1}
+    next_stop: {size: {emp_retail: 2, emp_industrial: 1, emp_service: 0.2}, time: -0.05}
+    max_stops: 10
+    max_hours: 9
+    stop_minutes: 25
+  rigid_works: # tippers, waste and concrete
+    class: mcv
+    tour: sequential
+    vehicle_days: {jobs_agriculture_mining_construction: 0.12}
+    start_hours: {5: 0.2, 6: 0.5, 7: 0.3}
+    next_stop: {size: {households: 0.3, emp_industrial: 1, area_km2: 5}, time: -0.05, time_to_end: -0.03, charge: -0.1}
+    go_on: {constant: 2.0, hours: -0.25}
+    stop_minutes: 25
+  articulated:
+    class: hcv
+    tour: planned
+    stops: {jobs_manufacturing_transport_wholesale: 0.2, jobs_agriculture_mining_construction: 0.05}
+    start_hours: {3: 0.1, 4: 0.2, 5: 0.2, 6: 0.2, 9: 0.1, 11: 0.1, 13: 0.1}
+    next_stop: {size: {emp_industrial: 2, emp_retail: 1}, time: -0.03}
+    max_stops: 3
+    max_hours: 10
+    stop_minutes: 45
