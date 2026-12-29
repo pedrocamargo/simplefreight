@@ -446,5 +446,5 @@ def _scaled(zone: np.ndarray, size: np.ndarray, jobs: np.ndarray) -> np.ndarray:
     first = np.searchsorted(zone, zone)
     upto = np.floor(along - (along - more)[first] + 1e-6)
     upto[np.diff(zone, append=-1) != 0] = left[np.diff(zone, append=-1) != 0]  # whatever the rounding of a long sum
-    before = np.where(first == np.arange(len(zone)), 0, np.append(0, upto[:-1]))
+    before = np.where(first == np.arange(len(zone)), 0, np.roll(upto, 1))
     return (1 + upto - before).astype(np.int64)
