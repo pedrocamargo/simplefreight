@@ -67,6 +67,29 @@ São Paulo (7 in ABC, 29 in all), and 277 communes in the Rhône. One draw each.
 - **Tilting by a power of the size**, which keeps a lognormal, fits worse than the exponential of least relative entropy: 6.8%
   against 5.3% in ABC and 7.2% against 6.4% in the Rhône, with jobs and firms by zone.
 
+## Toowoomba: no better truck volumes
+
+`toowoomba.py` makes the firms of the 0.7 model from its jobs by zone and industry (Census 2021) and the sizes of the Rhône's
+firms: about 6,600 firms for 63,000 jobs. The trips of each industry's jobs then go to its firms by their jobs to a power, the
+industry's total kept, through the model's own gravity step and the routes of its final run. Those fixed routes give 0.992 of
+the trucks that the run assigned, with a correlation of 1.000. Each of the 34 counts is left out in turn:
+
+| Trips by zone, mean of ten draws of firms | Rigid, RMSE a day | Articulated, RMSE a day |
+| --- | --- | --- |
+| A rate per job, the model's | 333 | 123 |
+| Jobs of each firm to the power 0.75 | 341 (-2% to +6%) | 124 (0% to +1%) |
+| Power 0.5 | 348 (-5% to +12%) | 124 (-1% to +2%) |
+| Power 0.25 | 354 (-7% to +17%) | 124 (-1% to +3%) |
+| The same trips for every firm | 358 (-9% to +20%) | 124 (-1% to +3%) |
+
+In brackets, the 90% range of the change over the sites. None is told apart from the model's rates.
+
+**The Australian business counts would not change this**, so they were not downloaded. `toowoomba.py power` gives each industry
+its own trips per job in each of the 13 areas (SA2), as different as between communes of the Rhône (0.37 in logs). In 100
+draws, the error of rigid trucks stays between 328 and 340 (5% to 95%), and that of articulated trucks between 123 and 124.
+External trucks are 47% of the model's rigid trucks at the counts and 86% of the articulated ones, and about 40% of the
+trips inside the study area come from households and jobs of unknown industry, which firms don't change.
+
 ## Theory
 
 - **Making the firms:** the sizes of a zone are those nearest to the region's, in relative entropy, that give the zone its
@@ -78,7 +101,7 @@ São Paulo (7 in ABC, 29 in all), and 277 communes in the Rhône. One draw each.
   quantity), and so do the shipments a year. A test on French shipments confirms it
   ([Combes 2012](https://enpc.hal.science/hal-00738067v1), abstract only).
 - **No theory or study shows that synthetic firms make truck counts fit better.** Firm size gained 1% to 3% in São Paulo
-  (`../sao_paulo/README.md`).
+  (`../sao_paulo/README.md`), and nothing in Toowoomba.
 
 ## Segments
 
@@ -103,5 +126,5 @@ São Paulo (7 in ABC, 29 in all), and 277 communes in the Rhône. One draw each.
 
 `completeness.py` the package at each level of data, `prep.py` the real firms, `direct.py` the first prototype, `placed.py` and
 `area.py` its counts by larger area, `simpletour_run.py`
-and `populationsim_run.py` the two tools, `score.py` and `fair.py` the comparison, `stable.py` and `populationsim_stable.py`
+and `populationsim_run.py` the two tools, `toowoomba.py` the truck volumes there, `score.py` and `fair.py` the comparison, `stable.py` and `populationsim_stable.py`
 the noise. They read the Lyon model and `../sao_paulo/work`.
