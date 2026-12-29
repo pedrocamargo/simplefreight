@@ -1,0 +1,59 @@
+---
+title: "Zones"
+description: "The zone table, and why its columns belong in the project's database."
+jupyter: python3
+execute:
+  echo: false
+---
+
+A row per zone, with `zone_id`, a whole number that is not repeated, and any numeric columns. The
+[rates and sizes](settings.qmd#segments) name the columns that they use. Those may not be empty or below 0.
+
+In an AequilibraE project, `zone_id` is also the id of the zone's centroid in the network.
+
+## In the project's database
+
+Keep the totals of the zones in the `zones` table of the project's database, as simpletour does, and only name them in
+the settings:
+
+```yaml
+zones: {database: ../project_database.sqlite, table: zones}
+```
+
+The zones then are in one place, with their geometry and a description of each column, and the freight and the residents'
+models read the same numbers. These are the columns of the example that its freight model names:
+
+```{python}
+#| output: asis
+import sqlite3
+from contextlib import closing
+
+from _model import EXAMPLE, settings
+
+used = {
+    name
+    for segment in settings()["segments"].values()
+    for part in (
+        segment.get("vehicle_days", {}),
+        segment.get("stops", {}),
+        segment["next_stop"]["size"],
+        segment.get("driver_home", {}).get("size", {}),
+    )
+    for name in part
+}
+with closing(sqlite3.connect(EXAMPLE / "project_database.sqlite")) as connection:
+    query = "SELECT attribute, description FROM attributes_documentation WHERE name_table = 'zones'"
+    described = dict(connection.execute(query).fetchall())
+    totals = {name: connection.execute(f'SELECT SUM("{name}") FROM zones').fetchone()[0] for name in used}
+print("| Column | Description | Total |\n| --- | --- | --- |")
+for name in sorted(used):
+    print(f"| `{name}` | {described[name]} | {totals[name]:,.0f} |")
+```
+
+## In a file
+
+A `.csv` or `.parquet` file does as well:
+
+```yaml
+zones: zones.parquet
+```

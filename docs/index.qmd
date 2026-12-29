@@ -1,0 +1,99 @@
+---
+title: "simplefreight"
+description: "Simple tour-based microsimulation of urban commercial vehicles: trades and service vans, delivery vans and trucks."
+toc-depth: 2
+title-block-banner: true
+---
+
+::: {.home-actions}
+[Set up a model](setup.qmd){.btn .btn-primary .btn-lg} [Examples](examples/index.qmd){.btn .btn-outline-primary .btn-lg}
+[Explore your model](explore/index.qmd){.btn .btn-outline-primary .btn-lg}
+:::
+
+simplefreight simulates a weekday of the commercial vehicles of a city, one vehicle at a time. It takes zones and road
+skims, and gives tours, trips and trip matrices by vehicle class and period.
+
+It is the commercial counterpart of [simpletour](https://pedrocamargo.github.io/simpletour/), and follows the same
+principles: tours rather than trips, full microsimulation, reproducible results with little random noise, and a kernel
+in C++ with OpenMP that is fast on modest computers. It is designed to work with
+[AequilibraE](https://www.aequilibrae.com) [@aequilibrae], which makes the skims and the assignment.
+
+Vehicles that behave alike make a [segment](concepts/index.qmd#segments), and each segment makes one of two kinds of
+tour. Trades and service vehicles [choose a stop at a time](concepts/sequential-tours.qmd), in the tradition of the
+model of @hunt2007. Delivery vehicles [plan their stops first](concepts/planned-tours.qmd) and join them into tours with
+the savings method [@clarke1964].
+
+```{mermaid}
+flowchart LR
+  A[("Zones, settings,<br/>zone rules")] --> B["Freight model<br/>(tours by segment)"]
+  B -->|"trips per period<br/>and class"| C["Assignment and skims<br/>(such as AequilibraE)"]
+  C -->|"congested skims"| B
+  B --> D[("Tours, trips,<br/>trip matrices")]
+```
+
+::: {.callout-warning}
+## No default parameters
+simplefreight comes with no parameters. Every value on this site, those of the example model included, is made up to
+show how the model works. [Data](concepts/data.qmd) says where to get yours.
+:::
+
+## When to use it
+
+Use simplefreight when you want
+
+- the vehicles of trades, services, parcels and goods deliveries in a city's traffic, by class and time of day;
+- tours, so that a vehicle that is kept out of one zone changes the rest of its day too;
+- policies by zone: truck bans, delivery windows, low-emission zones and cordon charges;
+- scenario differences that come from policy and not from simulation noise;
+- one method for cities with much data and with little: a segment per vehicle class, or thirty from a survey.
+
+It does not model commodities, external or through trucks, kerb space, or residents' private use of vans. External
+trucks are a matrix of their own, and the vans that residents drive to work belong in the demand model of the residents.
+
+## Design requirements
+
+| Requirement | How |
+| --- | --- |
+| Tours | [Sequential](concepts/sequential-tours.qmd) or [planned](concepts/planned-tours.qmd), by segment |
+| Full microsimulation | Every vehicle of the day is simulated, with its stops and their times |
+| Reproducible, with little noise | Every random draw [belongs to a vehicle](concepts/keyed-draws.qmd): never stored, never redrawn |
+| Skims in, trips out | The model is a Python object, [](`~simplefreight.FreightModel`): skims go in as AequilibraE matrices, and trip matrices come out the same way |
+| Scale | 4,000 zones and 500,000 vehicles in under 10 seconds and 3 GB ([Performance](concepts/performance.qmd)) |
+| Easy to set up | One [settings file](files/settings.qmd) and a table of [zones](files/zones.qmd); [calibration](concepts/calibration.qmd) to totals, zone totals and traffic counts is built in |
+
+## Installation
+
+simplefreight needs Python 3.11 to 3.14 and AequilibraE 2.0. From a checkout of the
+[repository](https://github.com/pedrocamargo/simplefreight), pip compiles the kernel, which needs a C++17 compiler with
+OpenMP:
+
+```bash
+pip install .
+```
+
+[Development](development.qmd) says how to set up a checkout to change the code.
+
+## Quick start
+
+The example model of Mount Isa, Queensland, is a small AequilibraE project with a freight model whose values are made
+up. Download [mount_isa.7z](downloads/mount_isa.7z), unpack it and run it:
+
+```python
+from aequilibrae.project.project import Project
+
+with Project.open("mount_isa") as project:
+    model = project.run["freight_model"]()
+model.totals()  # vehicles, stops and km by segment
+model.tours, model.trips  # also written to mount_isa/demand_results
+```
+
+[Setting up a model](setup.qmd) shows how the project holds the model, how to set up your own, and how to use it beside
+simpletour or [without a project](setup.qmd#without-a-project).
+
+## Where next
+
+- [Concepts](concepts/index.qmd): how the model works and why.
+- [Setting up a model](setup.qmd): the project and its run module.
+- [Model files](files/index.qmd): every input and output file, key by key.
+- [Examples](examples/index.qmd): complete runs and the pieces, step by step.
+- [API reference](api/index.qmd): the methods of the model.

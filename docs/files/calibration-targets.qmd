@@ -1,0 +1,45 @@
+---
+title: "Calibration targets"
+description: "The table that calibrate reads, and the report that it returns."
+jupyter: python3
+execute:
+  echo: false
+---
+
+A `.csv` or `.parquet` table, or a DataFrame, with a row per target:
+
+| Column | Meaning |
+| --- | --- |
+| `measure` | `vehicle_days`, `stops_per_tour`, `trip_km`, `km` or `km_share` |
+| `group` | a segment or a vehicle class |
+| `target` | the value to meet |
+| `period` | for `km_share` only: the period |
+
+That of the example, whose values are made up:
+
+```{python}
+#| output: asis
+from _model import code
+
+code("freight/targets.csv", "csv")
+```
+
+[Calibration](../concepts/calibration.qmd#targets) says which setting each measure moves. `trip_km` is the mean length of a trip,
+those from the start and to the end of the day included.
+
+`km_share` takes a row for every period, with shares that add up to 1: the part of the day's km that is of trips starting
+in each. They come from hourly counts of the class. Only the start hours that already have a share can change, so give a
+small one to every hour that vehicles may start in.
+
+## The report
+
+```python
+report = model.calibrate("freight/targets.csv")
+model.write_settings("freight/calibrated.yml")  # beside the settings, as the paths in it are relative
+```
+
+The report has the targets with the `initial` and `final` values of the model, and `report.attrs["history"]` those of
+every iteration.
+
+With `zone_stops=True`, `report.attrs["zones"]` has a column `stop_weight_<segment>` for each segment. The settings that
+you write name them, so add these columns to the zones.

@@ -1,0 +1,50 @@
+---
+title: "Data"
+description: "What each setting needs, where to look for it, and what to do with little."
+---
+
+simplefreight has no default parameters. This page says what each setting needs, and how to start with little.
+
+## What each setting needs
+
+| Setting | Best source | With less data |
+| --- | --- | --- |
+| `vehicle_days`, `stops` | a survey of businesses or vehicles | a total of the vehicles registered or of their km, shared by jobs, then [counts](calibration.qmd#counts) |
+| `start_hours` | a survey, vehicle traces | hourly classified counts, with `km_share` [targets](../files/calibration-targets.qmd) |
+| `size` of `next_stop` | a survey with the kind of place of each stop | judgement: households for trades, shops for deliveries |
+| `time`, `time_to_end` | estimation on a survey with places | the mean trip length, as a `trip_km` target |
+| `go_on` | a survey with all the stops of a day | mean stops per tour, as a target |
+| `stop_minutes`, `max_stops`, `max_hours` | a survey, vehicle traces, operators | interviews with a few operators; rules on driving hours |
+| `driver_home` | a survey of vehicles | the work trips by van of a household travel survey |
+| `charge` | stated or observed response to a charge | a value of time: `time` per minute over the cost of a minute |
+
+## Zones
+
+The rates and sizes read any numeric column of the zone table, so any count of jobs, households, floor space or
+businesses will do. Jobs by place of work and industry are the most common base:
+
+| Country | Jobs by place of work |
+| --- | --- |
+| Australia | the Census, by industry and small area |
+| United States | the LEHD origin-destination statistics (LODES), by industry group and census block |
+| Brazil | RAIS, the yearly register of formal jobs, by establishment |
+
+Trips per job depend on density: places with few jobs often make more truck trips per job. If your data show it, add a
+column to the zones, such as jobs times a factor, and name it in the settings.
+
+## Service vans
+
+Many vans carry tools rather than goods, and freight surveys leave them out. Look for them in vehicle surveys and
+in household travel surveys, whose work trips by van show stops per tour, start hours and trip lengths. Household
+surveys don't say how many such vans there are.
+
+## Starting with little {#little-data}
+
+1. Make one segment per vehicle class: sequential for light vehicles, planned for trucks.
+2. Take the rates from a total for the city, shared by jobs and households.
+3. Set stops per tour and trip length as [targets](calibration.qmd#targets), from the closest survey that you can find.
+4. Fit the rates to classified counts, with some sites kept out.
+5. Run scenarios with low and high values of what you borrowed, and report the range.
+
+The poorer the data, the less a tour model can add to a gravity model on the same zones. Run one beside it, and be clear
+about which of your values are measured and which are borrowed.

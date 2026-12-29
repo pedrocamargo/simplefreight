@@ -1,0 +1,64 @@
+---
+title: "How the model works"
+description: "Segments, the steps of a simulated day and the two kinds of tour."
+---
+
+simplefreight simulates a weekday of a city's commercial vehicles. Its unit is the **vehicle-day**: one vehicle, from
+its start in the morning to its return, with every stop on the way.
+
+## Segments {#segments}
+
+A **segment** is a group of vehicles that behave alike, such as trades vans, parcel vans or supermarket trucks. You
+define the segments, and each has its own rates, start hours, stops and limits.
+
+Use as many as your data supports. A city with a survey can have thirty. A city with only jobs and a few counts can have
+one for each vehicle class. The method and the code are the same.
+
+Each segment belongs to a **vehicle class**, such as `lcv` or `rigid`. The class says which skims and which zone rules
+the vehicles have, and which trip matrix they go to.
+
+## Two kinds of tour
+
+| | [Sequential](sequential-tours.qmd) | [Planned](planned-tours.qmd) |
+| --- | --- | --- |
+| For | trades, services, sales, tippers | parcels, goods deliveries |
+| The rate gives | vehicles by zone | stops by depot zone |
+| Stops | chosen one at a time, from where the vehicle is | chosen first, then joined into tours |
+| The tour ends | when a choice after each stop says so | when the vehicle is full or out of hours |
+| Starts and ends | at the base or at the driver's home | at the depot |
+| React to | times, closed zones and daily charges | times and closed zones |
+
+## The steps of a day
+
+```{mermaid}
+flowchart TD
+  Z[("Zones")] --> R1 & R2
+  subgraph sequential["Sequential segments"]
+    R1["Vehicles of each zone"] --> S1["Start hour,<br/>start and end zone"] --> N["Next stop"]
+    N --> G{"Go on?"}
+    G -->|yes| N
+  end
+  subgraph planned["Planned segments"]
+    R2["Stops of each depot"] --> P["Zones of the stops"] --> J["Join them into tours"] --> S2["Start hour"]
+  end
+  G -->|no| T["Tours and trips"]
+  S2 --> T
+  T --> M[("Trip matrices<br/>by class and period")]
+```
+
+1. **How many.** The rates of a segment times the columns of the zones, such as 0.05 vehicles per industrial job, give
+   the vehicles or the stops of each zone. The fraction that is left becomes one more with that probability.
+2. **When.** Each tour starts in an hour drawn from the segment's `start_hours`.
+3. **Where.** The zone of every stop is a logit choice among all zones: larger ones attract more, and time puts off.
+4. **How long.** Sequential tours go on until a second logit says to stop. Planned tours fill the vehicle's day.
+5. **The clock.** Every trip takes the time of the period that it starts in, and every stop takes `stop_minutes`. A tour
+   goes from one period to the next, so a morning start gives trips at midday.
+
+The trips of each period then add up to a matrix for each class, for the assignment.
+
+## What it is not
+
+- **Not a commodity model.** It has no tonnes, supply chains or choice of a mode. Stops come from jobs and households.
+- **Not a routing tool for operators.** Planned tours are good tours, not the best that a solver would find.
+- **Not the whole of truck traffic.** Trucks from outside the city and through trucks are matrices of their own. On main
+  roads they can be most of the trucks counted.

@@ -1,0 +1,53 @@
+---
+title: "Planned tours"
+description: "Depots whose stops are known first and then joined into tours with the savings method."
+---
+
+A delivery round is planned before the vehicle leaves. In a segment with planned tours, each zone with `stops` is a
+depot, and its day is made in three steps.
+
+```{mermaid}
+flowchart LR
+  A["1. Zones of the stops,<br/>by size and time<br/>from the depot"] --> B["2. Tours, by what<br/>each join saves"] --> C["3. A start hour in which<br/>every stop is open"]
+```
+
+## 1. The zones of the stops
+
+The rates of `stops` give the number of stops of the depot. Each one chooses its zone among all of them, by the `size` of
+`next_stop` and the free-flow `time` from the depot. Zones too far for a tour of one stop within `max_hours` are left
+out.
+
+## 2. The tours {#savings}
+
+At first, every stop is a tour of its own: out and back. Joining two tours end to start saves the way back from one and
+the way out to the other, less the way between them [@clarke1964]:
+
+$$
+s_{ij} = t_{i0} + t_{0j} - t_{ij}
+$$
+
+The model lists the joins that save time, sorts them, and makes them from the largest saving down. It skips a join that
+would take the tour over `max_stops` or `max_hours`, driving and stops included. As a tour only grows, a join that a
+limit turns down is never possible later, so one pass over the list is enough.
+
+- A zone with more stops than fit in a tour gets full tours of its own first, and only the rest are joined to others.
+- Each stop is tried with its 50 nearest others from the same depot. With 1,500 stops a depot, the total km came within
+  0.01% of trying them all, eight times faster.
+
+## 3. The start hour
+
+Each tour draws a start hour from `start_hours`, among those in which every zone is open to the class when the vehicle
+sets out for it. A tour with no such hour is split in two, and the halves try again. That is how a delivery window or a
+[truck ban](policies.qmd) makes more tours.
+
+## Free-flow and congested times
+
+Tours are planned on free-flow times and driven on those of each period. The plan then stays the same between the
+iterations of a feedback loop, but congestion can take a tour over `max_hours`. If your vehicles have a firm limit, set it a
+little lower.
+
+## Small changes {#small-changes}
+
+The stops of a depot depend on each other: one stop more or less can rearrange the depot's other tours. Their total km
+barely changes. Compare totals and matrices between scenarios, not single planned tours
+([keyed draws](keyed-draws.qmd#scenarios) has figures).

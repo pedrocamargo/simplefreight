@@ -17,3 +17,9 @@ __pycache__/
 /trials/*/demand_results/
 /trials/toowoomba/truck_map.html
 /trials/toowoomba_07/*/
+# What a run of an example model writes
+/models/*/demand_results/
+/models/*/matrices/
+/models/*/results_database.sqlite
+/models/*/freight/calibrated.yml
+/models/*/*.log

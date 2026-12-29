@@ -1,0 +1,54 @@
+---
+title: "Explore your model"
+description: "Open a model folder in the browser to see its segments, their values and what they do to an example vehicle."
+toc: false
+page-layout: full
+css: explore.css
+resources:
+  - explore.js
+  - vehicle.js
+  - charts.js
+  - simplefreight_views.zip
+  - mount_isa.zip
+---
+
+::: {#explore-intro}
+
+A settings file says little about the tours that come out of it. This page draws them: how many vehicles each segment
+has, how many stops a vehicle makes, how far it goes for the next one, and what limits a delivery round.
+
+Open the folder of your model, or the Mount Isa example, whose values are made up. You can also drop the folder on the
+page.
+
+```{mermaid}
+flowchart LR
+  folder[("Your model folder")] --> python["simplefreight's Python,<br/>in your browser"]
+  python --> checks["Checks"] --> views["Segments, values<br/>and example vehicles"]
+```
+
+For a model in an AequilibraE project, open the project folder, as the page needs the folder that holds every file that
+the settings name, such as the project's database with the zones. A `targets.csv` beside the settings is shown with the
+segments that it calibrates. The page finds the settings by their content, and lets you choose if there are several. The
+files never leave your browser.
+
+:::
+
+```{=html}
+<p class="d-flex flex-wrap gap-2" id="explore-open">
+  <input type="file" class="btn-check" id="explore-folder" webkitdirectory>
+  <label class="btn btn-primary" for="explore-folder">Open a model folder</label>
+  <button type="button" class="btn btn-outline-primary" id="explore-example">Try the example</button>
+</p>
+<p id="explore-status" role="status"></p>
+<div id="explore-error" class="alert alert-danger" hidden></div>
+<div id="explore-app" hidden>
+  <div class="explore-side">
+    <label class="btn btn-sm btn-outline-primary w-100 mb-2" for="explore-folder">Open another model</label>
+    <select class="form-select form-select-sm mb-2" id="explore-settings" aria-label="Settings file" hidden></select>
+    <input type="search" class="form-control form-control-sm" id="explore-search" placeholder="Search columns and values" aria-label="Search columns and values">
+    <nav id="explore-list"></nav>
+  </div>
+  <div id="explore-detail"></div>
+</div>
+<script type="module" src="explore.js"></script>
+```

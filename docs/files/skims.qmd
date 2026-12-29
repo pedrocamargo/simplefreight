@@ -1,0 +1,41 @@
+---
+title: "Skims"
+description: "Times and distances between zones, by period and vehicle class."
+---
+
+The skims come from Python, not from a file named in the settings. The [`skims`](`simplefreight._skims.Skims`) of the model
+takes AequilibraE matrices with two cores:
+
+| Core | Unit |
+| --- | --- |
+| `time` | minutes |
+| `distance` | km |
+
+```python
+model.skims.set_free_flow(free_flow)
+for period in model.periods:
+    model.skims.set_road(period.name, congested[period.name])
+```
+
+- **`set_road`** is needed for every period: the times that vehicles drive.
+- **`set_free_flow`** is needed by segments with [planned tours](../concepts/planned-tours.qmd) or
+  [drivers' homes](../concepts/sequential-tours.qmd#driver-home), which don't change with congestion.
+
+Rows and columns are matched to the zones by the matrix's index. Other centroids and other cores are ignored. A pair with
+no path has a value that is not finite, and no vehicle goes there.
+
+## By vehicle class {#classes}
+
+Both setters take `classes`. Use it where trucks have other times or other roads than vans:
+
+```python
+model.skims.set_road("am1", truck_skims, classes=["rigid"])
+```
+
+Without it, all classes share the matrix, which also saves memory. Tolls that trucks pay and streets that they avoid
+belong in the costs of the assignment, whose paths then give these times and distances.
+
+## Within a zone {#intrazonal}
+
+The values within a zone are not read. They are `intrazonal_ratio` of the [settings](settings.qmd) times the smallest
+value from the zone to another one.

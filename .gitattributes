@@ -4,6 +4,7 @@
 /.gitignore export-ignore
 /benchmarks export-ignore
 /docs export-ignore
+/models export-ignore
 /research export-ignore
 /scripts export-ignore
 /trials export-ignore

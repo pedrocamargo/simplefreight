@@ -1,0 +1,38 @@
+---
+title: "Performance"
+description: "Time and memory by the size of the city."
+---
+
+A made-up city of 4,000 zones and four periods, with 400,000 vehicles in a sequential segment and 100,000 in a planned
+one, 2.7 million stops in all:
+
+| | 12 threads | 24 threads |
+| --- | --- | --- |
+| Simulating the day | 4.4 s | 2.6 s |
+| Trip matrices of all periods | 1.8 s | 1.8 s |
+| Peak memory, skims included | 1.6 GB | 1.6 GB |
+
+Measured on Windows 11 with an Intel Core Ultra 9 285K, with
+[`benchmarks/speed.py`](https://github.com/pedrocamargo/simplefreight/blob/main/benchmarks/speed.py):
+
+```powershell
+scripts\dev.bat python benchmarks/speed.py 4000 500000 12
+```
+
+## What takes time
+
+Every stop looks at every zone, so the time grows with stops × zones. Three things keep it low:
+
+- The factor of time is computed once for each pair of zones and period, not for each vehicle.
+- Most zones are ruled out for a vehicle by comparing its random number, before the costly logarithm.
+- Planned tours sort the savings once, with a radix sort, and try only near neighbours.
+
+## Memory
+
+The skims are most of it: 4 bytes for time and 4 for distance, for each pair of zones, period and set of classes with
+skims of their own. For 4,000 zones that is 128 MB a period. Classes that share a road network should share its skims
+([skims](../files/skims.qmd)).
+
+Vehicles add little, as only one period's factors are held at a time.
+
+`threads` in the [settings](../files/settings.qmd) limits the threads, and 0 takes all. The results are the same.

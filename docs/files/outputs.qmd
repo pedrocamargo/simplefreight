@@ -1,0 +1,63 @@
+---
+title: "Outputs"
+description: "The tours, trips and summary of a run, column by column."
+---
+
+[`write_outputs`](`simplefreight.FreightModel.write_outputs`) writes Parquet files. They follow those of simpletour: ids and
+names, never positions; the same names for the columns that mean the same; and the seed in the metadata. They can go in
+the same folder, `demand_results/`, as their names differ.
+
+In a feedback loop, `iteration=3` adds `_iter_03` to the names.
+
+`weight` is how many vehicles a row stands for. It is 1 without
+[replications](../concepts/keyed-draws.qmd#replications), but sum it rather than count rows.
+
+## vehicle_tours {#tours}
+
+A row per vehicle-day, also in `model.tours`.
+
+| Column | Meaning |
+| --- | --- |
+| `tour_id` | from 0 |
+| `segment`, `assignment_class` | the segment and its vehicle class |
+| `base_zone_id`, `number` | the zone that the vehicle belongs to, and its number there. In a sequential segment, they name the same vehicle in every run |
+| `origin_id`, `end_zone_id` | where the day starts and ends |
+| `out_period`, `out_hour` | of the departure of the first trip |
+| `ret_period`, `ret_hour` | of the departure of the last trip |
+| `start_time`, `end_time` | clock hours, above 24 after midnight |
+| `stops` | the stops of the day |
+| `km` | the distance of all its trips |
+| `daily_charge` | what it paid |
+| `weight` | the vehicles that it stands for |
+
+## vehicle_trips {#trips}
+
+A row per trip, by tour and in order, also in `model.trips`.
+
+| Column | Meaning |
+| --- | --- |
+| `trip_id` | from 1 in each tour; the last one goes to where the day ends |
+| `tour_id` | of the tours |
+| `segment`, `assignment_class` | those of the tour |
+| `origin_id`, `destination_id` | zones |
+| `period`, `hour` | of the departure |
+| `departure_time` | clock hour, above 24 after midnight |
+| `minutes`, `km` | of the trip |
+| `weight` | the vehicles that it stands for |
+
+## vehicle_summary {#summary}
+
+With `summary=True`, a row per segment and period, also from [`summary`](`simplefreight.FreightModel.summary`).
+
+| Column | Meaning |
+| --- | --- |
+| `segment`, `assignment_class`, `period` | |
+| `tours` | those that start in the period |
+| `trips`, `vehicle_km` | of the trips that start in it |
+| `charges_paid` | the daily charges of the tours that start in it |
+
+## Matrices
+
+[`trip_matrices`](`simplefreight.FreightModel.trip_matrices`) gives the trips of a period as an AequilibraE matrix, with a
+core per vehicle class or, with `by="segment"`, per segment. It is not written by `write_outputs`: the
+[run module](../setup.qmd#run-module) of the example saves it to the project's matrices.

@@ -1,0 +1,90 @@
+---
+title: "Sequential tours"
+description: "Vehicles that choose a stop at a time: next stop, whether to go on, and drivers' homes."
+jupyter: python3
+execute:
+  echo: false
+---
+
+A trades or service vehicle doesn't know its whole day when it leaves. In a sequential tour it chooses the next stop from
+where it is, makes it, and decides whether to go on, as in the model of @hunt2007.
+
+## The next stop {#next-stop}
+
+The utility of zone $j$ for a vehicle in zone $i$ that ends its day in zone $e$ is
+
+$$
+U_j = \ln\left(\sum_k w_k\,x_{jk}\right) + \beta_{t}\,t_{ij} + \beta_{e}\,t_{je} + \beta_{c}\,c_j + \varepsilon_j
+$$
+
+| Term | Setting | Meaning |
+| --- | --- | --- |
+| $w_k$, $x_{jk}$ | `size` | the weight of each column of the zones, and its value: households, jobs of a kind |
+| $\beta_t$, $t_{ij}$ | `time` | the minutes from here to the zone; below 0 |
+| $\beta_e$, $t_{je}$ | `time_to_end` | the minutes from the zone to where the day ends, which keeps the tour near its end; below 0 or left out |
+| $\beta_c$, $c_j$ | `charge` | the daily charge of the zone, for a vehicle that [hasn't paid it](policies.qmd#charges); below 0 |
+| $\varepsilon_j$ | | the vehicle's own [random term](keyed-draws.qmd) for this stop and zone |
+
+Every zone is an alternative; there is no sampling. A zone that is closed to the class in the period of the trip, or that has no
+path, has no chance.
+
+A useful way to read `time` is the time that halves a zone's odds, $\ln 2 / |\beta_t|$: with −0.15, a zone 4.6 minutes
+further has half the chance of one of the same size.
+
+```{python}
+import sys
+
+sys.path.insert(0, "../files")
+import matplotlib.pyplot as plt
+import numpy as np
+from _model import COLORS, settings
+
+trades = settings()["segments"]["trades"]
+minutes = np.linspace(0, 30, 121)
+fig, ax = plt.subplots(figsize=(7, 3), layout="constrained")
+for value, color in zip((-0.05, -0.10, -0.15), COLORS, strict=False):
+    ax.plot(minutes, np.exp(value * minutes), color=color, linewidth=2)
+    ax.annotate(f"time: {value}", (minutes[-1], np.exp(value * minutes[-1])), xytext=(5, 0),
+                textcoords="offset points", va="center")
+ax.set(xlabel="Minutes to the zone", ylabel="Factor on its odds", xlim=(0, 30), ylim=(0, 1))
+ax.spines[["top", "right"]].set_visible(False)
+```
+
+## Go on or finish {#go-on}
+
+Every vehicle makes a first stop. After each one, the chance to make another is
+
+$$
+P(\text{go on}) = \frac{1}{1 + e^{-(\alpha + \gamma h)}}
+$$
+
+with $\alpha$ the `constant` of `go_on`, $\gamma$ its `hours` and $h$ the hours since the vehicle set out. With $\gamma$
+below 0, a vehicle that has worked for long tends to finish. After `max_hours`, if the segment has it, it always does.
+
+A vehicle that finishes drives to where its day ends. That trip can end after the limit.
+
+```{python}
+hours = np.linspace(0, 12, 121)
+constant, slope = trades["go_on"]["constant"], trades["go_on"]["hours"]
+fig, ax = plt.subplots(figsize=(7, 3), layout="constrained")
+ax.plot(hours, 1 / (1 + np.exp(-(constant + slope * hours))), color=COLORS[0], linewidth=2)
+ax.set(xlabel="Hours since the vehicle set out", ylabel="Chance to go on", xlim=(0, 12), ylim=(0, 1),
+       title=f"trades of the example model: constant {constant}, hours {slope}")
+ax.spines[["top", "right"]].set_visible(False)
+```
+
+## Where the day starts and ends {#driver-home}
+
+Vehicles belong to a base, the zone whose jobs or households generate them. Many vans spend the night at the driver's
+home, and `driver_home` gives them one:
+
+- `start` and `end` are the shares of vehicles that start and end the day there;
+- the home is a choice among all zones by `size` and the free-flow `time` from the base.
+
+One draw decides both ends. With equal shares, a vehicle that starts at home ends there. With `start` above `end`, some
+start at home and end at the base.
+
+## Order in time
+
+Vehicles only move forward in time. The model takes the periods one after the other and moves every vehicle that is out
+until its clock leaves the period, so it needs the skims of one period at a time in its fast memory.

@@ -1,0 +1,52 @@
+---
+title: "Model files"
+description: "Every file that the model reads and writes, and the example model's."
+jupyter: python3
+execute:
+  echo: false
+---
+
+A freight model is a [settings file](settings.qmd) in YAML and the tables that it names, in Parquet, CSV or the
+project's database. These pages give the keys or columns of each, with their units and allowed values.
+
+## Input files
+
+| File | What it gives | Needed |
+| --- | --- | --- |
+| [`settings.yml`](settings.qmd) | periods, vehicle classes and segments, and where the zones are | yes |
+| [Zones](zones.qmd) | jobs, households and whatever else the rates and sizes name | yes |
+| [Skims](skims.qmd) | times and distances between zones, by period; given in Python, not in a file | yes |
+| [Zone rules](zone-rules.qmd) | closed zones and daily charges | no |
+| [Calibration targets](calibration-targets.qmd) | totals to meet | to calibrate |
+| [Counts](counts.qmd) | traffic counts, with the volumes of each segment there | to fit the rates to counts |
+
+## Output files
+
+| File | Content |
+| --- | --- |
+| [`vehicle_tours.parquet`](outputs.qmd#tours) | the vehicles of the day |
+| [`vehicle_trips.parquet`](outputs.qmd#trips) | their trips |
+| [`vehicle_summary.parquet`](outputs.qmd#summary) | tours, trips, km and charges by segment and period |
+
+## The example model
+
+The model of Mount Isa, Queensland, is an AequilibraE project ([download](../downloads/mount_isa.7z)) of 52 zones, the
+same as that of simpletour's example. Its freight model is in `freight/`, and **all of its values are made up**. This is
+its `settings.yml`:
+
+```{python}
+#| output: asis
+from _model import code
+
+code("freight/settings.yml")
+```
+
+[Explore your model](../explore/index.qmd) draws the steps of a model like this one and what its values do.
+
+## Data and licences {#data-and-licences}
+
+The example's road network is © OpenStreetMap contributors, with data from TomTom, through
+[Overture Maps](https://overturemaps.org), under the
+[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), not the licence of the package. Its zones
+were processed from data of the Australian Bureau of Statistics and the State of Queensland, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its `README.md` lists every source.

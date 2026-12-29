@@ -1,0 +1,156 @@
+project:
+  type: website
+  output-dir: _site
+  resources:
+    - downloads/*.7z
+  render:
+    - "*.qmd"
+    - "concepts/*.qmd"
+    - "files/*.qmd"
+    - "explore/*.qmd"
+    - "examples/**/*.qmd"
+    - "examples/**/*.ipynb"
+    - "api/*.qmd"
+
+metadata-files:
+  - api/_sidebar.yml
+
+website:
+  title: "simplefreight"
+  description: "Simple tour-based microsimulation of urban commercial vehicles: trades and service vans, delivery vans and trucks."
+  site-url: https://pedrocamargo.github.io/simplefreight/
+  repo-url: https://github.com/pedrocamargo/simplefreight
+  page-navigation: true
+  bread-crumbs: false
+  navbar:
+    title: "simplefreight"
+    pinned: true
+    search: true
+    left:
+      - text: "Concepts"
+        href: concepts/index.qmd
+      - text: "Model structure"
+        href: setup.qmd
+      - text: "Examples"
+        href: examples/index.qmd
+      - text: "API reference"
+        href: api/index.qmd
+      - text: "Development"
+        href: development.qmd
+      - text: "Visualise your own model"
+        href: explore/index.qmd
+    right:
+      - icon: github
+        href: https://github.com/pedrocamargo/simplefreight
+        aria-label: GitHub repository
+  search:
+    location: navbar
+    type: overlay
+  sidebar:
+    - id: concepts
+      title: "Concepts"
+      style: docked
+      contents:
+        - section: "The model"
+          contents:
+            - concepts/index.qmd
+            - concepts/sequential-tours.qmd
+            - concepts/planned-tours.qmd
+            - concepts/keyed-draws.qmd
+        - section: "Using it"
+          contents:
+            - concepts/policies.qmd
+            - concepts/calibration.qmd
+            - concepts/data.qmd
+            - concepts/performance.qmd
+    - id: structure
+      title: "Model structure"
+      style: docked
+      contents:
+        - setup.qmd
+        - section: "Model files"
+          href: files/index.qmd
+          contents:
+            - files/settings.qmd
+            - files/zones.qmd
+            - files/skims.qmd
+            - files/zone-rules.qmd
+            - files/calibration-targets.qmd
+            - files/counts.qmd
+            - files/outputs.qmd
+    - id: examples
+      title: "Examples"
+      style: docked
+      contents:
+        - examples/index.qmd
+        - section: "Full runs"
+          contents:
+            - examples/aequilibrae_project.ipynb
+            - examples/zone_rules.ipynb
+        - section: "Step by step"
+          contents:
+            - examples/one_vehicle.ipynb
+            - examples/keyed_draws.ipynb
+        - section: "Calibration"
+          contents:
+            - examples/calibration.ipynb
+            - examples/counts.ipynb
+  page-footer:
+    left:
+      - text: "© 2026 Pedro Camargo"
+      - text: "Licence"
+        href: https://github.com/pedrocamargo/simplefreight/blob/main/LICENSE
+      - text: "References"
+        href: references.qmd
+    right: "Works well with [AequilibraE](https://www.aequilibrae.com) and [simpletour](https://pedrocamargo.github.io/simpletour/)"
+
+bibliography: references.bib
+
+# quartodoc build writes the API pages, their sidebar and objects.json, which the interlinks filter reads to resolve
+# [](`~simplefreight.FreightModel`) references
+filters:
+  - interlinks
+
+interlinks:
+  autolink: false
+
+quartodoc:
+  package: simplefreight
+  source_dir: ../src
+  dir: api
+  title: "API reference"
+  sidebar: api/_sidebar.yml
+  renderer:
+    style: markdown
+    display_name: relative
+  options:
+    include_inherited: false
+    include_private: false
+    signature_name: short
+    member_order: source
+  sections:
+    - title: "The freight model"
+      desc: "A city's zones and skims, its vehicles' tours and trips, zone rules, calibration and outputs."
+      contents:
+        - FreightModel
+        - name: Skims
+          package: simplefreight._skims
+
+format:
+  html:
+    grid:
+      sidebar-width: 300px
+      body-width: 960px
+      margin-width: 260px
+    theme:
+      light: theme/light.scss
+      dark: theme/dark.scss
+    css:
+      - theme/tokens.css
+      - theme/site.css
+    highlight-style:
+      light: theme/highlight-light.theme
+      dark: theme/highlight-dark.theme
+    respect-user-color-scheme: true
+    toc: true
+    code-copy: true

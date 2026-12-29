@@ -1,0 +1,35 @@
+---
+title: "Counts"
+description: "The table that fit_to_counts reads, and how to make its volumes."
+---
+
+A `.csv` or `.parquet` table, or a DataFrame, with a row per count:
+
+| Column | Meaning |
+| --- | --- |
+| `count` | the vehicles counted |
+| `other`, optional | those among them that the model doesn't simulate: buses, external and through trucks |
+| one per segment, by its name | the segment's volume there in the last run; 0 or empty where the count doesn't include it |
+
+A row can be a site and a vehicle class. For a count of rigid trucks, the columns of the van segments are empty. Segments
+without a column keep their rates.
+
+The volumes take an assignment of the trips by segment:
+
+```python
+trips = model.trip_matrices("am2", by="segment")  # a core per segment, to assign as classes of their own
+```
+
+Sum the periods that the count covers. The [example](../examples/counts.ipynb) does all of it.
+
+## The report
+
+| Column | Meaning |
+| --- | --- |
+| `factor` | what the rates of the segment were multiplied by |
+| `error` | its standard error |
+| `from_counts` | how much of what is known of it comes from the counts, 0 to 1 |
+
+`report.attrs["counts"]` has the counts with the modelled volumes `before` and `after`. The rates of the model are changed:
+run it, assign again and fit once more, until the factors stay near 1. In these later fits, give `applied` the product of
+the factors so far ([why](../concepts/calibration.qmd#counts)).

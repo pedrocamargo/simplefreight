@@ -1,0 +1,55 @@
+---
+title: "Examples"
+description: "Full runs, single vehicles and calibration, on the example model. Each can be downloaded as a notebook or a script."
+toc: true
+listing:
+  - id: full
+    contents: "*.ipynb"
+    include: {categories: "Full example"}
+    template: ../_templates/gallery.ejs
+    sort: order
+    page-size: 100
+  - id: steps
+    contents: "*.ipynb"
+    include: {categories: "Step by step"}
+    template: ../_templates/gallery.ejs
+    sort: order
+    page-size: 100
+  - id: calibrate
+    contents: "*.ipynb"
+    include: {categories: "Calibration"}
+    template: ../_templates/gallery.ejs
+    sort: order
+    page-size: 100
+---
+
+The examples run on a small model of Mount Isa, Queensland: an AequilibraE project of 52 zones, the same as that of
+simpletour's example. **Every value of its freight model is made up**, so read the numbers as illustrations.
+
+To run an example, download [mount_isa.7z](../downloads/mount_isa.7z) and unpack it beside the script. Each example works
+on a copy of the folder, opens the project and runs the model from its [run module](../setup.qmd#run-module):
+
+```python
+from aequilibrae.project.project import Project
+
+with Project.open("mount_isa") as project:
+    model = project.run["freight_model"]()
+```
+
+The project holds data under other licences than the package ([data and
+licences](../files/index.qmd#data-and-licences)).
+
+## Full runs
+
+::: {#full}
+:::
+
+## Step by step
+
+::: {#steps}
+:::
+
+## Calibration
+
+::: {#calibrate}
+:::

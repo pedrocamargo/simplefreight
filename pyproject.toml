@@ -41,7 +41,17 @@ Issues = "https://github.com/pedrocamargo/simplefreight/issues"
 test = ["pytest"]
 
 [dependency-groups]
-lint = ["ruff==0.17.8", "ty==1.5.0"]
+docs = [
+    "quartodoc>=0.11",
+    "griffe<2",
+    "jupytext",
+    "nbclient",
+    "ipykernel",
+    "matplotlib",
+    "pillow",
+    "py7zr",  # packs the example model for download
+]
+lint = ["ruff==0.17.8", "ty==1.5.0", { include-group = "docs" }]  # ty reads docs/ and the examples' imports
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -51,6 +61,7 @@ faulthandler_exit_on_timeout = true
 
 [tool.ruff]
 line-length = 120
+extend-exclude = ["models"]  # the example model's own code, run in its own project
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "NPY"]
@@ -58,11 +69,14 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "NPY"]
 [tool.ruff.lint.isort]
 known-first-party = ["simplefreight"]  # compiled modules have no .py for ruff to find
 
+[tool.ruff.lint.per-file-ignores]
+"docs/examples/*.py" = ["B018"]  # a last expression is shown in the page
+
 [tool.ty.src]
-exclude = ["trials"]  # scripts that run in the environments of the city models
+exclude = ["models", "trials"]  # code that runs in the example's project and the city models' environments
 
 [tool.ty.environment]
-extra-paths = ["tests"]  # benchmarks/ imports the tests' region
+extra-paths = ["tests", "docs/files", "docs/examples"]  # benchmarks/ imports the tests' region
 
 [tool.ty.analysis]
 # Cython extension modules have no stubs, and AequilibraE sets many attributes dynamically

@@ -1,0 +1,51 @@
+---
+title: "Policies by zone"
+description: "Truck bans, delivery windows, low-emission zones and cordon charges, and who reacts to them."
+---
+
+One table, the [zone rules](../files/zone-rules.qmd), holds the policies. Each row closes a zone to a class in a period,
+or gives it a daily charge.
+
+| Policy | Rows |
+| --- | --- |
+| Truck ban | `closed` for the class in the periods of the ban |
+| Delivery window | `closed` in every other period |
+| Low-emission zone for old vehicles | a class for them, `closed` in all periods |
+| Low-emission zone with a fee, congestion charge | `daily_charge` for the class |
+
+Set them in the settings, or change them between runs with
+[`set_zone_rules`](`simplefreight.FreightModel.set_zone_rules`).
+
+## Closed zones {#closed}
+
+No vehicle of the class makes a stop there on a trip that starts in the period.
+
+- **Sequential tours** choose another zone, and go on from there with the rest of their day.
+- **Planned tours** first try another start hour, then split. A zone that is closed in all the hours that tours start in
+  gets no stops.
+
+The number of stops of a planned segment stays the same: the goods go somewhere else. To model deliveries that are
+lost, or that change to another class of vehicle, change the rates.
+
+## Daily charges {#charges}
+
+The charged zones of a class are **one charging area**. A vehicle pays once, at its first stop there, and further stops
+that day are free. A gravity model, which has no tours, can't do this.
+
+- **Sequential tours** feel the charge through the `charge` coefficient of [`next_stop`](sequential-tours.qmd#next-stop),
+  until they have paid it. The segments of a class with charges need this coefficient.
+- **Vehicles that start or end the day inside** pay anyway, so the charge doesn't change where they stop.
+- **Planned tours** pay the charge but don't react to it.
+
+`charges_paid` in the [summary](../files/outputs.qmd) is the revenue.
+
+## Rules are for stops, not for driving through
+
+A zone rule says where a vehicle may stop. Roads that trucks can't use, tolls and the paths that trucks avoid belong in
+the assignment, and reach this model through the [skims](../files/skims.qmd), by class where they differ.
+
+## How far to trust the response
+
+The response to a policy comes from the coefficients `time`, `charge` and `go_on` and from the limits of the planned
+tours. [Calibration](calibration.qmd) to totals and counts doesn't make them right. They need a survey, or at least
+several runs with values across a likely range.

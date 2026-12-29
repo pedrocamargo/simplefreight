@@ -1,0 +1,159 @@
+---
+title: "Setting up a model"
+description: "The freight model in its AequilibraE project, beside simpletour or without a project."
+jupyter: python3
+execute:
+  echo: false
+---
+
+```{python}
+import sys
+
+sys.path.insert(0, "files")
+from _model import code, excerpt
+```
+
+simplefreight takes skims and gives trips. The usual place for it is an [AequilibraE](https://www.aequilibrae.com)
+project, which holds the network, the zones, and the code that runs the model.
+
+## The project folder
+
+That of the example model of Mount Isa ([download](downloads/mount_isa.7z)):
+
+```text
+mount_isa/                               the AequilibraE project
+├── project_database.sqlite              network, centroids and the zones with their totals
+├── results_database.sqlite              assignment results, written by a run
+├── parameters.yml                       AequilibraE's parameters; `run` lists the model's functions
+├── run/
+│   ├── __init__.py                      imports the functions that parameters.yml lists
+│   └── simplefreight_aequilibrae.py     the run module: skims, tours and assignment
+├── freight/
+│   ├── settings.yml                     periods, vehicle classes and segments
+│   └── targets.csv                      the targets of the calibration
+├── demand_results/                      tours, trips and summary, written by a run
+├── matrices/                            trip matrices, written by a run
+└── README.md                            sources and licences of the data
+```
+
+[Model files](files/index.qmd) documents the files of `freight/` and `demand_results/`.
+
+## The run module {#run-module}
+
+The code around simplefreight is the model's own. AequilibraE imports `run/__init__.py` and calls its functions with the
+open project. The example has two:
+
+| Function | What it does |
+| --- | --- |
+| `freight_model(project, settings_path)` | makes the skims, simulates the day, assigns the trips of every period, writes the results and returns the [](`~simplefreight.FreightModel`) |
+| `calibrate(project, settings_path, targets_path, output_path)` | calibrates to the targets, writes the calibrated settings and returns the report |
+
+`parameters.yml` lists them with their arguments:
+
+```{python}
+#| output: asis
+excerpt("parameters.yml", "run")
+```
+
+::: {.callout-note collapse="true" title="run/simplefreight_aequilibrae.py"}
+
+```{python}
+#| output: asis
+code("run/simplefreight_aequilibrae.py", "python")
+```
+
+:::
+
+The example has no other traffic, so it has no congestion and no feedback loop. Every period has the free-flow times.
+
+## Running it
+
+```python
+from aequilibrae.project.project import Project
+
+with Project.open("mount_isa") as project:
+    model = project.run["freight_model"]()
+    report = project.run["calibrate"]()
+    model = project.run["freight_model"](settings_path="freight/calibrated.yml")
+```
+
+Or with AequilibraE's command line:
+
+```bash
+aeq -p mount_isa run freight_model
+aeq -p mount_isa run freight_model freight/calibrated.yml
+```
+
+The [full run](examples/aequilibrae_project.ipynb) example shows what it prints and writes.
+
+## Beside simpletour {#simpletour}
+
+[simpletour](https://pedrocamargo.github.io/simpletour/) models the residents, and simplefreight the commercial vehicles.
+In one AequilibraE project they share the zones, the periods and the assignment. In each iteration of simpletour's feedback
+loop:
+
+```{mermaid}
+flowchart LR
+  S[("Congested skims<br/>of every period")] --> R["simpletour:<br/>residents"] & F["simplefreight:<br/>commercial vehicles"]
+  R --> A["Assignment of<br/>every period"]
+  F --> A
+  A --> S
+```
+
+1. Give both models the same skims.
+2. Run both.
+3. Assign the cores of `freight.trip_matrices(period)` as classes of their own, beside the cars, with the passenger-car
+   equivalents, tolls and values of time of trucks.
+
+In the run module, `demand` is the simpletour model:
+
+```python
+freight = FreightModel(folder / "freight/settings.yml")  # with the periods of the residents' settings
+freight.skims.set_free_flow(free_flow)
+
+# in each iteration, before the assignments
+for period in freight.periods:
+    freight.skims.set_road(period.name, demand.skims.get_road(period.name))
+freight.run()
+freight.write_outputs(folder / "demand_results", iteration=iteration, summary=True)
+
+# in the assignment of a period
+trucks = freight.trip_matrices(period.name)
+```
+
+Simulate the whole day at the start of the iteration, not period by period, as a vehicle goes from one period to the next.
+
+Vans that residents drive to work are in simpletour's car trips. If the rates of your segments include them, they are
+counted twice.
+
+## Your own model {#your-own-model}
+
+1. **The project**: network, zones and centroids in AequilibraE.
+2. **The zone table**: jobs by industry, households and the other totals that the rates need ([zones](files/zones.qmd),
+   [data](concepts/data.qmd)).
+3. **Settings**: start with one segment for each vehicle class ([settings](files/settings.qmd)), and look at them with
+   [Explore](explore/index.qmd).
+4. **The run module**: copy the example's `run/` folder and list its functions in `parameters.yml`, or add the freight
+   model to the loop that you have.
+5. **Calibration**: totals first, then counts ([calibration](concepts/calibration.qmd)).
+6. **Scenarios**: other zones, skims or [zone rules](files/zone-rules.qmd), with the same seed.
+
+## Without a project {#without-a-project}
+
+The model needs only zones and skims:
+
+```python
+from aequilibrae.matrix import AequilibraeMatrix
+from simplefreight import FreightModel
+
+model = FreightModel("freight/settings.yml")
+free_flow = AequilibraeMatrix(index=zone_ids)  # matched to model.zone_ids by id
+free_flow.update({"time": minutes, "distance": km})
+model.skims.set_free_flow(free_flow)
+for period in model.periods:
+    model.skims.set_road(period.name, free_flow)  # or the congested skims of the period
+model.run()
+model.totals()
+model.trip_matrices("midday")  # an AequilibraeMatrix with a core per vehicle class
+model.write_outputs("demand_results", summary=True)
+```

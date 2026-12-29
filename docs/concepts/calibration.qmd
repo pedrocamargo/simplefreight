@@ -1,0 +1,75 @@
+---
+title: "Calibration"
+description: "Targets for vehicles, km, stops and the profile of the day, stops held to zone totals, and traffic counts."
+---
+
+There are two tools. Use them in this order:
+
+1. [`calibrate`](`simplefreight.FreightModel.calibrate`) runs the model and changes its settings until it meets targets.
+2. [`fit_to_counts`](`simplefreight.FreightModel.fit_to_counts`) scales the rates of the segments to traffic counts,
+   after an assignment.
+
+```{mermaid}
+flowchart LR
+  S[("Settings")] --> C["calibrate:<br/>run and adjust"]
+  T[("Targets")] --> C
+  C --> A["Assign the trips<br/>by segment"] --> F["fit_to_counts"]
+  K[("Counts")] --> F
+  F -->|"new rates: run and<br/>assign again"| A
+```
+
+## Targets {#targets}
+
+Each target has one setting to move, so that you know what a calibration did:
+
+| Measure | What it moves |
+| --- | --- |
+| `vehicle_days` | the rates |
+| `stops_per_tour` | the `constant` of `go_on`; for sequential tours only |
+| `trip_km` | the coefficients of time |
+| `km` | the rates or, where a target gives the `vehicle_days` of its segments, the coefficients of time |
+| `km_share` by period | the start hours |
+
+A target is for a segment or for a class. That of a class scales all its segments together. Two targets that would move
+the same setting of a segment are an error. [Calibration targets](../files/calibration-targets.qmd) gives the format.
+
+Some targets are out of reach. A small city can't have long trips, and tours that last eight hours can't put all their
+km in one period. The model then stops at the nearest it can get, and says so.
+
+## Holding stops to zone totals {#zone-stops}
+
+Zones that many others are near get more stops than their size says, and those of the outskirts fewer. That is right for
+some segments: a plumber works where it is convenient. It is wrong where the size stands for a total, such as the
+deliveries that the zone's shops take.
+
+`calibrate(zone_stops=True)` gives each zone a weight, so that its part of the stops is its part of the size. The
+weights go in the zone table, and the calibrated settings name them. A scenario keeps the weights of its base, so that
+its stops can move.
+
+## Traffic counts {#counts}
+
+Counts say how much traffic there is. They can't say whether it comes from more tours, more stops or longer trips, so
+`fit_to_counts` changes only the rates. You assign the trips by segment and give it the volumes of each segment at the
+count sites ([counts](../files/counts.qmd)).
+
+Each factor comes with its standard error and with `from_counts`, the part of it that the counts decide:
+
+- near 1, the counts say it clearly;
+- near 0, they say nothing about the segment, and its rate stays as it was.
+
+`spread` is how far the rates may be from right before seeing any count: 0.5 allows for errors of about half.
+
+Before you fit, check three things that would bend the rates:
+
+- **What else is in the count.** Buses, external trucks and through trucks go in the `other` column.
+- **Where trucks drive.** A toll or a small street with the wrong cost in the assignment puts trucks on the wrong roads.
+  Fix the routes first.
+- **How much is chance.** In a small city or a small segment, the volumes of one simulated day are mostly chance. Take them
+  from several `replications`.
+
+Then run and assign again with the new rates, and fit once more, until the factors stay near 1. The traffic of planned
+tours grows less than their stops, as fuller tours drive less for each. Give each new fit the product of the factors so
+far, in `applied`, so that `spread` stays about the first rates. Otherwise the segments of which the counts say little
+drift a bit further with every fit.
+
+A good fit after scaling proves little, as the totals were made to match. Keep some sites out and look at them.

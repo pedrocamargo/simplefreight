@@ -1,0 +1,5 @@
+measure,group,target
+vehicle_days,lcv,400
+stops_per_tour,trades,4
+trip_km,trades,2.8
+km,rigid,400

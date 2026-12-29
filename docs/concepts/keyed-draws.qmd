@@ -1,0 +1,54 @@
+---
+title: "Keyed random draws"
+description: "Why two runs differ only where the scenario does, and what still moves."
+---
+
+A simulation that draws new random numbers in every run mixes the effect of a policy with noise [@castiglione2003]. In
+simplefreight, every draw is a function of who is choosing what, and of nothing else. The same vehicle draws the same
+numbers in the base and in the scenario [@horni2012].
+
+## How it works
+
+The model never stores or advances a random sequence. It computes each number from a hash of the seed, the step, the
+segment, the vehicle and the alternative, in the spirit of counter-based generators [@salmon2011], with the mixer of
+SplitMix64 [@steele2014]. The choices are then those of a logit: the alternative with the largest utility, random term
+included [@mcfadden1978; @train2009].
+
+| Draw | Belongs to |
+| --- | --- |
+| The rounding of the vehicles or stops of a zone | zone, segment |
+| Start hour, home and which ends of the day are there | vehicle: its zone, its number there and its segment |
+| Next stop, and whether to go on | vehicle, number of the stop |
+| The zone of a planned stop | depot, number of the stop |
+| The start hour of a planned tour | depot, lowest zone of the tour |
+
+Zones go by their id and segments by their name. Results don't depend on the number of threads, on the order of the
+zones, or on the other segments.
+
+## What it gives
+
+- **The same inputs give the same results**, on any number of threads.
+- **Growth only adds.** Vehicle number 7 of a zone is the same vehicle whether the zone has 10 or 12 of them.
+- **A feedback loop settles**, as a small change of the times moves few vehicles.
+
+## Between scenarios {#scenarios}
+
+What moves, on a made-up city of 1,000 zones, against the same base run:
+
+| Change | Sequential tours changed | Their km | Planned tours changed | Their km |
+| --- | --- | --- | --- | --- |
+| Congested times, ±1% at random | 1.8% | −0.01% | 0% | 0% |
+| 1% more demand | 0%, only new ones | +0.97% | 23% | +0.66% |
+| 10 zones closed | 4.0% | +0.01% | 24% | +0.19% |
+| Another seed | 100% | +0.39% | 100% | +0.53% |
+
+Closing a zone changes only the sequential vehicles that had stopped there. It also rearranges other
+[planned tours](planned-tours.qmd#small-changes) of the same depots, though their total km barely moves.
+
+The [example](../examples/keyed_draws.ipynb) repeats these comparisons on Mount Isa.
+
+## Replications
+
+One simulated day is still one draw of many. For a small city or a rare segment, `replications` in the
+[settings](../files/settings.qmd) simulates each vehicle several times, with a smaller `weight` each, and the matrices
+add up to one day. Always share the seed between a base and its scenarios.

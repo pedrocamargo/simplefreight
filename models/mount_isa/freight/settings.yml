@@ -1,0 +1,33 @@
+# Every value here is made up: none is estimated, calibrated or taken from a source.
+seed: 1
+zones: {database: ../project_database.sqlite, table: zones}
+periods: {early: [3, 6], am1: [6, 7], am2: [7, 8], am3: [8, 9], midday: [9, 15], pm1: [15, 16], pm2: [16, 19], night: [19, 3]}
+classes: [lcv, rigid]
+segments:
+  trades: # electricians, plumbers, cleaners: utes and vans, half of them kept at home overnight
+    class: lcv
+    tour: sequential
+    vehicle_days: {emp_industrial: 0.04, emp_service: 0.08, emp_other: 0.3}
+    start_hours: {6: 0.3, 7: 0.5, 8: 0.2}
+    driver_home: {start: 0.5, end: 0.5, size: {households: 1}, time: -0.05}
+    next_stop: {size: {households: 1, emp_retail: 0.5, emp_service: 0.5}, time: -0.15, time_to_end: -0.05, charge: -0.1}
+    go_on: {constant: 1.8, hours: -0.35}
+    stop_minutes: 50
+  parcels: # couriers, from their depots
+    class: lcv
+    tour: planned
+    stops: {emp_other: 3}
+    start_hours: {7: 0.4, 8: 0.6}
+    next_stop: {size: {households: 1, emp_retail: 1, emp_office: 1}, time: -0.03}
+    max_stops: 60
+    max_hours: 8
+    stop_minutes: 4
+  deliveries: # goods to shops and other businesses, by rigid truck
+    class: rigid
+    tour: planned
+    stops: {emp_industrial: 0.03, emp_retail: 0.05}
+    start_hours: {4: 0.1, 5: 0.3, 6: 0.4, 10: 0.2}
+    next_stop: {size: {emp_retail: 1, emp_service: 0.2, emp_industrial: 0.1}, time: -0.03}
+    max_stops: 10
+    max_hours: 9
+    stop_minutes: 25

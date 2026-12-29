@@ -1,0 +1,93 @@
+---
+title: "Settings"
+description: "settings.yml, key by key."
+jupyter: python3
+execute:
+  echo: false
+---
+
+```{python}
+from _model import segment
+```
+
+The settings are one YAML file. The paths in it are relative to its folder. An unknown or missing key is an error that
+names it, so a misspelt key never passes unseen.
+
+## General keys
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `zones` | the [zones](zones.qmd): a `.csv` or `.parquet` file, or `{database: <SQLite file>, table: <name>}` | required |
+| `periods` | the name of each period and its start and end hours, such as `am: [7, 9]` | required |
+| `classes` | the names of the vehicle classes | required |
+| `segments` | the [segments](#segments), by name | required |
+| `zone_rules` | the table of [zone rules](zone-rules.qmd) | none |
+| `seed` | a whole number that every random draw depends on | 1 |
+| `replications` | how many times each vehicle is simulated, with a [smaller weight](../concepts/keyed-draws.qmd#replications) | 1 |
+| `threads` | the threads that the kernel uses, 0 for all | 0 |
+| `intrazonal_ratio` | the time and distance [within a zone](skims.qmd#intrazonal), over those to its nearest neighbour | 0.5 |
+
+The periods must cover the 24 hours once. One may go past midnight, such as `night: [19, 3]`.
+
+## Segments {#segments}
+
+A segment may not have the name of a class. These keys are in both kinds:
+
+| Key | Meaning |
+| --- | --- |
+| `class` | the vehicle class, one of `classes` |
+| `tour` | `sequential` or `planned` |
+| `start_hours` | shares of the tours by clock hour of the start, 0 to 23; they are scaled to add up to 1 |
+| `next_stop` | the choice of the zone of a stop, below |
+| `stop_minutes` | how long each stop takes |
+
+### Sequential tours {#sequential}
+
+```{python}
+#| output: asis
+segment("trades")
+```
+
+| Key | Meaning |
+| --- | --- |
+| `vehicle_days` | vehicles per unit of each zone column; a zone has the sum |
+| `go_on` | `constant` and, optionally, `hours`: the utility of another stop, and what each hour since the start adds to it ([go on](../concepts/sequential-tours.qmd#go-on)) |
+| `driver_home`, optional | `start` and `end`, the shares that start and end at the driver's home; `size` and `time`, the choice of its zone ([homes](../concepts/sequential-tours.qmd#driver-home)) |
+| `max_hours`, optional | hours since the start after which no other stop is made; 24 at most and by default |
+
+### Planned tours {#planned}
+
+```{python}
+#| output: asis
+segment("deliveries")
+```
+
+| Key | Meaning |
+| --- | --- |
+| `stops` | stops per unit of each zone column, by depot zone |
+| `max_stops` | the most stops of a tour |
+| `max_hours` | the most hours of a tour, driving and stops, on free-flow times |
+
+### next_stop {#next-stop}
+
+| Key | Meaning | Tours |
+| --- | --- | --- |
+| `size` | the weight of each zone column in the zone's size | both |
+| `time` | coefficient per minute: from where the vehicle is or, in planned tours, from the depot on free-flow times | both |
+| `time_to_end`, optional | coefficient per minute from the zone to where the day ends | sequential |
+| `charge` | coefficient per unit of [daily charge](../concepts/policies.qmd#charges); needed where the class has charges | sequential |
+| `weight`, optional | the zone column that multiplies the size, which [`calibrate(zone_stops=True)`](../concepts/calibration.qmd#zone-stops) writes | both |
+
+Coefficients of time and of charges are normally below 0. The model takes any value, and the
+[Explore](../explore/index.qmd) page warns of those above 0.
+
+## Changing values in Python
+
+`model.settings.segments` holds the segments as nested dictionaries. Change them between runs, and write them back with
+[`write_settings`](`simplefreight.FreightModel.write_settings`):
+
+```python
+model.settings.segments["trades"]["go_on"]["constant"] += 0.2
+model.run()
+model.write_settings("freight/more_stops.yml")
+```
