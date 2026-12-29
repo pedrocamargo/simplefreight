@@ -88,10 +88,8 @@ Pages come from:
 A new public class needs a line under `quartodoc.sections` in `docs/_quarto.yml`. A new example is a
 `plot_<name>.py` file with a `title`, `description`, `categories` and `order` in its front matter.
 
-The `Documentation` workflow builds the site and checks its links on pull requests. On pushes to `main` and on releases
-it also publishes the site to <https://pedrocamargo.github.io/simplefreight/>. A pull request from a branch of this
-repository, not from a fork, gets a preview at `https://pedrocamargo.github.io/simplefreight/pr-preview/pr-<number>/`,
-linked in a comment on the pull request and removed when it closes.
+The `Documentation` workflow builds the site and checks its links on pull requests. On pushes to `main` it also publishes
+the site to <https://pedrocamargo.github.io/simplefreight/>.
 
 ## Releases
 
@@ -99,10 +97,8 @@ linked in a comment on the pull request and removed when it closes.
 
 In the settings of the [GitHub repository](https://github.com/pedrocamargo/simplefreight):
 
-- **Pages**: once the first push to `main` has created the `gh-pages` branch, deploy from that branch, folder `/ (root)`.
-  The workflow publishes the site and the previews there.
-- **Environments**: create `pypi`. If the `github-pages` environment limits its Deployment branches and tags, allow the
-  branch `gh-pages`, or GitHub rejects the deployments of the site.
+- **Pages**: set the source to GitHub Actions.
+- **Environments**: create `pypi`.
 
 On PyPI, add a [trusted publisher](https://docs.pypi.org/trusted-publishers/), so that no token is stored. Until the
 first release creates the project, it is a
@@ -131,10 +127,7 @@ publishing settings:
 
 3. Publish a GitHub release for the tag, with the changes of the release as its notes.
 
-Publishing the release runs two workflows:
-
-- `Wheels` builds the source distribution and each wheel in a job of its own, runs a test of the model with each wheel
-  and uploads them all to PyPI.
-- `Documentation` builds the site from the tag and publishes it.
+Publishing the release runs the `Wheels` workflow, which builds the source distribution and each wheel in a job of its
+own, runs a test of the model with each wheel and uploads them all to PyPI.
 
 PyPI never accepts the same file twice, so a fix to a published release needs a new version.
