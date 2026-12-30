@@ -132,8 +132,10 @@ class RateFit:
             if self.measure == "vehicle_days":
                 out = np.unique(day.segment.astype(np.int64) * len(day.base) + day.vehicle)
                 part, firm = of_segment[out // len(day.base)], day.firm[out % len(day.base)]
-            else:
-                part = np.where((day.kind >= 0) & ~day.pickup, of_segment[day.segment[day.tour]], -1)
+            else:  # orders are brought by gig workers, whose tours are of another segment
+                of_orders = self.settings.segments[self.names[0]]["chain"] == "on_demand"
+                by_trip = day.demand if of_orders else day.segment[day.tour]
+                part = np.where((day.kind >= 0) & ~day.pickup, of_segment[by_trip], -1)
                 firm = np.where(day.kind == 0, day.customer, -1)
             part, firm = part[part >= 0], firm[part >= 0]
         made = np.bincount(self._cell(part, firm), minlength=self.cells.shape[1]) / self.settings.replications

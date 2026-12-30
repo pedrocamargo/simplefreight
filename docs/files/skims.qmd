@@ -3,8 +3,8 @@ title: "Skims"
 description: "Times and distances between zones, by period and vehicle class."
 ---
 
-The skims come from Python, not from a file named in the settings. The [`skims`](`simplefreight._skims.Skims`) of the model
-takes AequilibraE matrices with two cores:
+The skims come from Python, not from a file named in the settings. The [`skims`](`simplefreight._skims.Skims`) of the
+model takes AequilibraE matrices with two cores:
 
 | Core | Unit |
 | --- | --- |
@@ -19,11 +19,11 @@ for period in model.periods:
 
 - **`set_road`** is needed for every period: the times that vehicles drive.
 - **`set_free_flow`** is needed by [goods deliveries](../concepts/goods.qmd), [parcels](../concepts/parcels.qmd), [gig
-  workers](../concepts/gig.qmd), [couriers](../concepts/on_demand.qmd#couriers) and [drivers' homes](../concepts/services.qmd#driver-home), which don't change with
-  congestion.
+  workers](../concepts/gig.qmd), [drivers' homes](../concepts/services.qmd#driver-home), which don't change with
+  congestion, and classes with a [`speed`](#classes).
 
-Rows and columns are matched to the zones by the matrix's index. Other centroids and other cores are ignored. A pair with
-no path has a value that is not finite, and no vehicle goes there. A pair with a path on free flow must have one in
+Rows and columns are matched to the zones by the matrix's index. Other centroids and other cores are ignored. A pair
+with no path has a value that is not finite, and no vehicle goes there. A pair with a path on free flow must have one in
 every period.
 
 ## By vehicle class {#classes}
@@ -36,6 +36,12 @@ model.skims.set_road("am1", truck_skims, classes=["rigid"])
 
 Without it, all classes share the matrix, which also saves memory. Tolls that trucks pay and streets that they avoid
 belong in the costs of the assignment, whose paths then give these times and distances.
+
+**Bikes don't queue.** A class with a [`speed`](settings.qmd#classes), in km/h, takes no times: they are its distances
+at that speed, the same at all hours, on free flow too. Only its distances of `set_free_flow` are kept, so the class
+costs one pair of matrices, and its times don't change in a feedback loop. `set_road` for all classes leaves it out, and
+naming it there in `classes` is an error. Any chain may use such a class, such as a carrier with cargo bikes. Without
+`speed`, a class has the times that it is given, which is better if you have a network for bikes.
 
 ## Within a zone {#intrazonal}
 

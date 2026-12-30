@@ -32,7 +32,7 @@ mount_isa/                               the AequilibraE project
 │   ├── settings.yml                     periods, vehicle classes and segments
 │   ├── firms.csv                        a row for each firm
 │   ├── households.csv                   a row for each household
-│   ├── persons.csv                      a row for each person of these, for gig workers and couriers
+│   ├── persons.csv                      a row for each person of these, for gig workers
 │   └── targets.csv                      the targets of the calibration
 ├── demand_results/                      vehicles, tours, trips and summary, written by a run
 ├── matrices/                            trip matrices, written by a run
@@ -48,7 +48,7 @@ open project. The example has two:
 
 | Function | What it does |
 | --- | --- |
-| `freight_model(project, settings_path)` | makes the skims, simulates the day, assigns the trips of every period, writes the results and returns the [](`~simplefreight.FreightModel`) |
+| `freight_model(project, settings_path)` | makes the skims, simulates the day, assigns the trips of every period, those of classes with a `speed` aside, writes the results and returns the [](`~simplefreight.FreightModel`) |
 | `calibrate(project, settings_path, targets_path, output_path)` | calibrates to the targets, writes the calibrated settings and returns the report |
 
 `parameters.yml` lists them with their arguments:
@@ -105,8 +105,8 @@ flowchart LR
 
 1. Give both models the same skims.
 2. Run both.
-3. Assign the cores of `freight.trip_matrices(period)` as classes of their own, beside the cars, with the passenger-car
-   equivalents, tolls and values of time of trucks.
+3. Assign the cores of `freight.trip_matrices(period)`, those of bikes aside, as classes of their own, beside the cars,
+   with the passenger-car equivalents, tolls and values of time of trucks.
 
 In the run module, `demand` is the simpletour model:
 

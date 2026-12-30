@@ -71,17 +71,20 @@ GIG: dict[str, Any] = {
 }
 ON_DEMAND: dict[str, Any] = {
     "chain": "on_demand",
-    "class": "moto",
     "orders": {"households": {"persons": 0.03}, "firms": {"office": 0.05}, "jobs_power": 0.5},
     "order_hours": {11: 1, 12: 3, 13: 1, 18: 1, 19: 3, 20: 3, 21: 1},
     "pickups": {"firms": {"retail": 1.0}, "jobs_power": 0.5, "time": -0.1},
     "pickup_minutes": 5,
     "max_minutes": 45,
-    "max_orders": 2,
+    "stop_minutes": 3,
+}
+RIDERS: dict[str, Any] = {  # the gig workers who bring the orders
+    "chain": "gig",
+    "class": "moto",
+    "works_for": "meals",
     "workers": {"number": 200, "time": -0.05},
     "start_hours": {10: 1, 11: 2, 17: 1, 18: 2},
-    "shift_hours": {3: 1, 5: 1, 9: 0.5},
-    "stop_minutes": 3,
+    "max_hours": {3: 1, 5: 1, 9: 0.5},
 }
 INDUSTRIES = {"construction": 0.2, "wholesale": 0.1, "office": 0.4, "retail": 0.3}
 

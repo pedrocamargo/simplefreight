@@ -14,7 +14,7 @@ import pandas as pd
 
 from simplefreight._generation import MEASURES as OF_FIRMS
 from simplefreight._generation import RateFit, fleet
-from simplefreight._settings import RECEIVES, Settings, most_stops, read_table
+from simplefreight._settings import RECEIVES, Settings, most_stops, read_table, works_for
 
 if TYPE_CHECKING:
     from simplefreight._model import FreightModel
@@ -60,7 +60,7 @@ def calibrate(
     shares = of_km | of_stops | fitted
     bands = [rows.index[rows["stops"].argsort()] for _, rows in table[of_stops].groupby("group")]
     profiles = [rows.index[rows["period"].map(periods.index).argsort()] for _, rows in table[of_km].groupby("group")]
-    first_hours = {name: dict(section["start_hours"]) for name, section in settings.segments.items()}
+    first_hours = {name: dict(of["start_hours"]) for name, of in settings.segments.items() if "start_hours" in of}
     history, largest_of, kept = [], [], None
     part, off = np.ones(len(fits)), np.full(len(fits), np.inf)  # of the change that each fit finds, and its error
     # Of the steps: a step that overshot its target is halved. Without it, planned tours swing around a target of
@@ -247,8 +247,8 @@ def _rate_fits(table: pd.DataFrame, model: FreightModel, sizes: list[str]) -> li
 def _levers(
     table: pd.DataFrame, settings: Settings, periods: list[str], fits: list[tuple[np.ndarray, RateFit]]
 ) -> tuple[list[list[tuple[str, str]]], list[str]]:
-    """What each target moves: `fleet` or `trucks` of a class, or `rate`, `orders`, `workers`, `go_on`, `time`, `hours`
-    or `stops` of a segment; nothing for those of `fits`, which move rates by industry. And the segments of services
+    """What each target moves: `fleet` or `trucks` of a class, or `rate`, `go_on`, `time`, `hours` or `stops` of a
+    segment; nothing for those of `fits`, which move rates by industry. And the segments of services
     whose rates have a target"""
     levers, taken = [], {}
     for rows, fit in fits:
@@ -260,13 +260,7 @@ def _levers(
         name
         for measure, group in zip(of_rates["measure"], of_rates["group"], strict=True)
         for name in _segments_of(settings, group)
-        if settings.segments[name]["chain"] in (("services",) if measure == "vehicle_days" else ("goods", "on_demand"))
-    }
-    staffed = {  # those whose couriers and orders have targets of their own
-        name
-        for group in table.loc[table["measure"] == "vehicle_days", "group"]
-        for name in _segments_of(settings, group)
-        if settings.segments[name]["chain"] == "on_demand"
+        if settings.segments[name]["chain"] == ("services" if measure == "vehicle_days" else "goods")
     }
     for i, (measure, group, target) in enumerate(zip(table["measure"], table["group"], table["target"], strict=True)):
         if i in fitted:
@@ -290,18 +284,20 @@ def _levers(
         moves = []
         for name in segments:
             section = settings.segments[name]
+            if section["chain"] == "on_demand" and measure not in ("stops", "trip_km"):
+                raise ValueError(f"{where}: of orders, expected stops or trip_km")
             if measure == "vehicle_days" and section["chain"] == "goods":
                 moves += [("trucks", of) for of in ([group] if group != name else settings.classes_of(name))]
-            elif measure == "vehicle_days" and name in staffed:
-                moves.append(("workers", name))
-            elif measure == "km_share" and section["chain"] == "on_demand":
-                raise ValueError(f"{where}: couriers of {name} drive when there are orders; change its order_hours")
+            elif (
+                measure == "km_share"
+                and section["chain"] == "gig"
+                and any(settings.segments[of]["chain"] == "on_demand" for of in works_for(section))
+            ):
+                raise ValueError(f"{where}: gig workers of {name} drive when there are orders, of some order_hours")
             elif measure == "stops" and section["chain"] == "services":
                 raise ValueError(f"{where}: {name} makes stops as it goes on; give vehicle_days and stops_per_tour")
             elif measure == "km" and name in counted:
                 moves.append(("time", name))  # with the vehicles or deliveries given, their legs make up the km
-            elif lever is None and name in staffed:
-                moves.append(("orders", name))
             else:
                 moves.append((lever or "rate", name))
         moves = list(dict.fromkeys(moves))
@@ -339,7 +335,12 @@ def _levers(
 def _measure(model: FreightModel, table: pd.DataFrame) -> np.ndarray:
     by_class = model.totals("class")
     by_class["vehicles"] -= by_class["added"]
-    totals = pd.concat([model.totals("segment"), by_class])
+    day, weight, orders = model._last(), 1 / model.settings.replications, {}
+    for s, (name, section) in enumerate(model.settings.segments.items()):
+        if section["chain"] == "on_demand":  # those brought, and the km from their pick-up to their door
+            km = day.trip_km[(day.demand == s) & ~day.pickup]
+            orders[name] = {"stops": weight * len(km), "trip_km": km.mean() if len(km) else np.nan}
+    totals = pd.concat([model.totals("segment"), by_class, pd.DataFrame.from_dict(orders, orient="index")])
     values = np.array([totals.loc[key] for key in zip(table["group"], table["measure"], strict=True)], np.float64)
     if (bad := ~(values > 0)).any():
         row = table[bad].iloc[0]
@@ -398,17 +399,12 @@ def _scale(rates: dict[str, float], factor: float) -> None:
 def _scale_rates(section: dict, factor: float) -> None:
     if section["chain"] == "services":
         _scale(section["goes_out"], factor)
-        return
-    if "workers" in section:
+    elif section["chain"] == "gig":
         section["workers"]["number"] *= factor
-    if section["chain"] in RECEIVES:
-        _scale_received(section, factor)
-
-
-def _scale_received(section: dict, factor: float) -> None:
-    who = section[RECEIVES[section["chain"]]]
-    for name in who.keys() & {"firms", "households"}:
-        _scale(who[name], factor)
+    else:
+        who = section[RECEIVES[section["chain"]]]
+        for name in who.keys() & {"firms", "households"}:
+            _scale(who[name], factor)
 
 
 def _make_room(settings: Settings, given: set[str], fits: Sequence[RateFit] = ()) -> None:
@@ -450,10 +446,6 @@ def _move(lever: str, settings: Settings, name: str, goal: float, value: float, 
         section["tours_a_day"] = max(section["tours_a_day"] * (value / goal) ** min(size, 1.0), 1.0)
     elif lever == "rate":
         _scale_rates(section, (goal / value) ** min(size, 1.0))
-    elif lever == "orders":
-        _scale_received(section, (goal / value) ** min(size, 1.0))
-    elif lever == "workers":
-        section["workers"]["number"] *= (goal / value) ** min(size, 1.0)
     elif lever == "go_on":
         # The stops after the first are close to the odds of going on
         shift = size * math.log((goal - 1) / max(value - 1, 1e-3))
@@ -470,7 +462,7 @@ def fit_to_counts(
 ) -> pd.DataFrame:
     """`FreightModel.fit_to_counts`"""
     table = counts if isinstance(counts, pd.DataFrame) else read_table(Path(counts), "counts")
-    names = [name for name in settings.segments if name in table]
+    names = [name for name in settings.segments if name in table and settings.classes_of(name)]  # not orders
     if not names:
         raise ValueError("counts: expected a column with the volumes of a segment, named after it")
     count, volume = table["count"].to_numpy(np.float64), table[names].fillna(0).to_numpy(np.float64)
@@ -493,8 +485,14 @@ def fit_to_counts(
     of_prior = prior / factor**2
     information = (volume[use].T / modelled) @ volume[use] / noise + np.diag(of_prior)
     variance = np.diag(np.linalg.inv(information))
+    scaled = set()  # the segments of orders, which go with the first of the gig workers who bring them
     for name, value in zip(names, factor, strict=True):
-        _scale_rates(settings.segments[name], float(value))
+        section = settings.segments[name]
+        _scale_rates(section, float(value))
+        for of in works_for(section) if section["chain"] == "gig" else []:
+            if settings.segments[of]["chain"] == "on_demand" and of not in scaled:
+                _scale_rates(settings.segments[of], float(value))
+                scaled.add(of)
     _make_room(settings, set())
     report = pd.DataFrame(
         {"factor": factor, "error": np.sqrt(variance), "from_counts": 1 - of_prior * variance},

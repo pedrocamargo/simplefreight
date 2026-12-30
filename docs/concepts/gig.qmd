@@ -1,116 +1,226 @@
 ---
 title: "Gig deliveries"
-description: "People who bring part of a carrier's parcels with their own car: who works, for which depots, and how they share the parcels with the vans."
+description: "Gig workers, who bring orders and parcels: who they are, their vehicles and their whole day."
 ---
 
-Some carriers pay people to bring parcels with their own cars. In the model, **each worker is a firm of one vehicle**: a
-person of your list, with a home, a car and a day of work. Workers take part of the [parcels](parcels.qmd) that a depot
-has today, and its vans bring the rest.
+Delivery platforms and some carriers pay people who come with a vehicle of their own, or a rented one. Such a gig worker
+brings meals and other [orders](on_demand.qmd) from door to door, [parcels](parcels.qmd) from a carrier's depot, or both
+in one day. In the model, **each worker is a firm of one vehicle**: a person of your list, with a home, a vehicle and a
+day of work.
 
 ```{mermaid}
-flowchart LR
-  H[("Households<br/>and firms")] --> A["Parcels of today,<br/>their carrier<br/>and depot"] --> B["1. How many<br/>workers each<br/>depot has"]
-  P[("Persons and<br/>households")] --> C["2. Who they are:<br/>people with a car<br/>who live near"]
-  B --> C --> D["3. When each<br/>leaves home"] --> E["4. Each in turn:<br/>parcels near<br/>the way home"] --> T["Tours: home, depot,<br/>customers, home"]
+flowchart TB
+  A["Parcels left at<br/>the depots"] --> L["1. One list of<br/>deliveries"]
+  O["Orders on demand,<br/>and who sends each"] --> L
+  L --> B["2. Where workers<br/>start, and who<br/>they are"]
+  P[("Persons and<br/>households")] --> B
+  B --> C["3. When each leaves<br/>home, and for<br/>how long"]
+  C --> D["4. Each order in turn:<br/>the worker who is<br/>there first"]
+  D --> E["5. Each worker in turn:<br/>parcels in the time<br/>in between"] --> F["6. Home"] --> T["Tours"]
+  D --> U["Orders left: the next<br/>gig segment,<br/>or undone"]
   E --> V["The parcels left<br/>go in vans"]
-  R[("Restrictions")] --> C & E
+  R[("Restrictions")] --> B & D & E
 ```
 
-A segment of the chain `gig` has no parcels of its own. It names the segment whose parcels its workers bring:
+A segment of the chain `gig` has no deliveries of its own. `works_for` names the segments whose deliveries its workers
+bring: one name or a list, with at most one segment of parcels and any number of on-demand ones.
 
 ```yaml
-gig:
+riders:
   chain: gig
-  class: car
-  works_for: parcels # a segment of the chain parcels
-  carriers: [depot_express] # some of its carriers; all if left out
-  depots: [12, 47] # the zones of some of their depots; all if left out
-  zones: inner # where they bring parcels; everywhere if left out
+  class: # or one name, such as motorcycle
+    motorcycle: {share: 0.4, where: {motorcycles: {min: 1}}}
+    ebike: {share: 0.6}
+  works_for: [meals, parcels]
+  carriers: [depot_express] # with parcels: some of its carriers; all if left out
+  depots: [12, 47] # with parcels: the zones of some of their depots; all if left out
+  zones: inner # where the customers of the parcels and orders are; everywhere if left out
   workers:
     number: 120
     time: -0.1
-    where: {cars: {min: 1}, occupation: [courier, driver]}
-  start_hours: {9: 0.4, 17: 0.6}
-  max_stops: 25
-  max_hours: 4
-  stop_minutes: 4
+    where: {age: {min: 18, max: 64}, occupation: [courier, none]} # for all of them
+  start_hours: {11: 0.3, 17: 0.5, 18: 0.2}
+  max_hours: {2: 0.4, 4: 0.4, 6: 0.2} # one number, or the shares of the workers by their hours
+  max_stops: 20 # the most parcels that a worker loads
+  stop_minutes: 4 # at the customer of a parcel
 ```
 
-## How many, and for which depots {#depots}
+`max_stops`, `stop_minutes`, `carriers` and `depots` are about parcels: a segment without them in `works_for` has none
+of these keys.
 
-`number` is how many people work today, in the whole segment. It is an input: the carrier decides it.
+## One list of deliveries {#depots}
 
-`carriers`, `depots` and `zones` say which parcels are for them. `depots` and `zones` are lists of zones, or a column of
-the zones with 1 for those that count. Each depot then has workers in proportion to the parcels of today that they may
-bring.
+A gig segment first puts all that it may bring in one list:
 
-To set the number of each depot, or other hours for some, make a segment for each. A household has one worker at most, in
-all segments together, so that no car is in two places.
+- the parcels left at the depots of its `carriers` and `depots`, each starting at its depot;
+- the orders left of its on-demand segments, each starting at who sends it, and going **directly** from there to the
+  door.
+
+`zones` keeps the parcels and orders whose customers are there. `depots` and `zones` are lists of zones, or a column of
+the zones with 1 for those that count.
 
 ## Who works {#workers}
 
-`where` has the conditions that a person must meet, each a column with
+`number` is how many people work today, in the whole segment. It is an input: the platform or carrier decides it. Each
+place where deliveries start, a depot or the zone of who sends an order, has workers in proportion to the deliveries
+that start there today, and a worker goes from home to that place. A household has one worker at most, in all segments
+together. To set the number at each depot, or other start hours for some, make a segment for each.
 
-- one value, or a list of values, such as `occupation: [courier, driver]`;
+`workers.where` has the conditions that a person must meet, each a column with
+
+- one value, or a list of values, such as `occupation: [courier, none]`;
 - or a range, such as `age: {min: 18, max: 64}`.
 
-Its columns are those of your [persons](../files/households.qmd#persons) and of their households, so what vehicle people
-have and what they work in can both count. Without a list of persons, a worker is someone of a household, and the
-conditions are on its columns. If fewer households than `number` have someone who meets them, the model stops before the
-run.
+Its columns are those of your [persons](../files/households.qmd#persons) and of their households, so what a household
+owns and what a person works in can both count. Without a list of persons, a worker is someone of a household, and the
+conditions are on its columns. If fewer households have someone who meets them than the workers to choose, of each
+vehicle class, the model stops before the run.
 
-Among those people, the utility of person $p$ for a job at a depot is
+Among those people, the utility of person $p$ for a job at a place is
 
 $$
 U_p = \beta_t\,t_p + \varepsilon_p
 $$
 
-where $t_p$ are the free-flow minutes from home to the depot, $\beta_t$ is `time`, below 0, and $\varepsilon_p$ is a
-[random term](keyed-draws.qmd) of the person. The people with the highest utility work. With more workers, those of before
-stay and others join them.
+where $t_p$ are the free-flow minutes from home to that place, $\beta_t$ is `time`, below 0, and $\varepsilon_p$ is a
+[random term](keyed-draws.qmd) of the person. The people with the highest utility work. With more workers, those of
+before stay and others join them.
 
-## Their parcels {#tours}
+Each leaves home at one of the `start_hours`, and is back within `max_hours`, 24 at most. It is one number, or the
+shares of the workers by their hours, and then each draws theirs. With orders, give a spread of hours, not one: in
+Brazil, half of the app couriers in a study for the platforms' association have another job [@cebrap2025].
 
-A worker leaves home at one of the `start_hours`, takes parcels at the depot, brings them, and goes home from the last
-customer.
+## Their vehicles {#vehicles}
 
-The workers of a depot choose one after the other, before the vans. Each adds the zone that makes the way home longer by
-the fewest minutes, with as many of its parcels as fit, then the next zone, and so on. It ends when the worker has
-`max_stops`, or no other stop fits in `max_hours`, from leaving home to being back. The [vans](parcels.qmd#tours) then
-plan their tours with the parcels left.
+`class` is the vehicle class of the workers: one name, or several, each with the `share` of the workers who have it. The
+shares are divided by their sum. A class may have a `where` of its own, on top of `workers.where`. Above, 40% of the
+riders have a motorcycle and are of a household with one, and 60% have an e-bike and may be anybody.
+
+**To let every worker have a bike**, leave the condition on vehicles out of `workers.where`, and put it only at the
+class that needs it, such as `cars: {min: 1}` at a car. Lists of households say who has a car, seldom who has a bike,
+and a bike can be rented. Owned and rented bikes are the same to the model: both start and end the day at home. Rental
+bikes left at a hub aren't modelled.
+
+A bike is a [class](../files/settings.qmd#classes) like any other:
+
+```yaml
+classes:
+  motorcycle: {electric: 0.1}
+  ebike: {electric: 1, speed: 20, range: 60, kwh_per_km: 0.01, charger_kw: 0.2}
+```
+
+`speed`, in km/h, gives the times of a class from its distances, the same at all hours, as bikes don't queue. Those
+distances are of the roads for cars, unless the class has [skims of its own](../files/skims.qmd#classes).
+
+The workers of a segment are **one pool**, whatever they drive: an order goes to the one who can be at the pick-up
+first, with the times, distances, bans and range of their own class. They are chosen class by class, in the order of the
+settings, so the shares come out as asked for. Their trips have their class in `assignment_class`, and are in the
+matrices of that class, for you to add to the residents' in the assignment. A class of bikes stays out of the assignment
+of cars unless you add it.
+
+## Orders come first {#dispatch}
+
+Orders have a deadline and nobody else to bring them, so they get their workers first. Those of all the on-demand
+segments of `works_for` are given out together, one by one, in the order in which they are asked for. Each goes to **the
+worker who can be at the pick-up first**: one who waits nearby, or one who will soon be done with another order. The
+worker then
+
+1. goes there, not leaving before the order is asked for, and takes `pickup_minutes`;
+2. goes directly to the door, and takes `stop_minutes`;
+3. waits there for the next order.
+
+These minutes, and `max_minutes`, are those of the order's segment. A worker only takes an order that is at the door
+within `max_minutes` of being asked for, and after which they can be home by the end of their own hours.
+
+The rules follow the meal delivery problem of @reyes2018, without its optimization and without orders taken together: it
+plans ahead for all orders, and this model gives each to a worker as it comes. Real workers also decline orders and move
+to busier places, which neither includes.
+
+## Parcels fill the time in between {#tours}
+
+Then the workers of each depot, one after the other, add parcels to their day. Each takes the zone that adds the fewest
+free-flow minutes, where in the day it adds least, with as many of its parcels as fit, then the next zone, and so on up
+to `max_stops`. With orders, the day is a set of gaps, each from the first place or the last door to the next pick-up,
+or home:
+
+- parcels go in any gap, **never between a pick-up and its door**;
+- orders keep their times. Parcels only use the time until the worker has to be at the next pick-up, where one who is
+  early waits, so they never make an order later;
+- once the zone that adds least to a gap doesn't fit in it, the gap is closed;
+- a worker who starts at a depot has loaded there from the start. Any other works for the nearest depot, in free-flow
+  time from where they start, that has parcels for them, and goes there once, in the first gap with time for it. If no
+  parcel fits after that, they don't go;
+- the workers who start at a depot choose before the others of that depot.
+
+Without orders, a worker leaves home, loads at the depot, brings the parcels and goes home from the last customer.
 
 Carriers with vans and such drivers have a routing problem of their own [@archetti2016]. The model solves it with
 this rule, not with the shortest routes for all together.
 
-**More workers mean fewer km of vans, and more km in all.** A worker drives to the depot and back home for 25 parcels, and
-a van for 80. In a made-up city where 500 workers bring 17% of the parcels, vans drive 13% fewer km. The cars add 24% of
-the km that the vans had.
+**More workers mean fewer km of vans, and more km in all.** A worker drives to the depot and back home for 25 parcels,
+and a van for 80. In a made-up city where 500 workers with cars, without orders, bring 17% of the parcels, vans drive
+13% fewer km. The cars add 24% of the km that the vans had.
 
-## Electric cars and bans {#electric}
+## Going home {#home}
 
-`electric` is the share of the workers' cars that is electric, or a column of the households with it. Without it, the
-share is that of the class. A [range](policies.qmd#range) of the class limits the day of an electric car, from home to
-home.
+Workers of a segment with orders wait until it is time to be home at the end of their hours. Those of parcels alone go
+home from the last customer. If a ban closes home at that hour, they wait. Those without any delivery have no tour.
 
-[Bans](policies.qmd) of the class are known before anybody works:
+## What is left {#left}
 
-- people don't work if their car may not leave home or enter the depot in any of the `start_hours`;
-- where only combustion cars are banned, the cars of the people who live there are electric;
-- a worker takes only parcels of zones where the car may go at that hour.
+All gig segments run in the order of the settings, and each takes from what those before it left:
 
+- parcels that none of them takes go in the vans, whose [tours](parcels.qmd#tours) are planned after all gig segments;
+- orders go to the next gig segment that works for them. If there is none, they are
+  [undone](../files/outputs.qmd#undone), and the log says how many.
+
+### Too few workers {#too-few}
+
+If you trust the orders more than the `number` of workers, give their class a `max_growth` above 1: more people then
+work, up to that many times the number, until all orders have a worker. They are added in steps that grow, so there can
+be more than needed. With several classes, the largest `max_growth` counts, and those added have the same shares. Of
+the gig segments that work for the same orders, only the last grows. The log says how many were added.
+
+## Electric vehicles and bans {#electric}
+
+`electric` is the share of the workers' vehicles that is electric, or a column of the households with it. Without it,
+the share is that of the class. A segment with several classes has no `electric`: each class has its own. With a
+[range](policies.qmd#range), an electric vehicle takes no delivery after which it couldn't get home.
+
+[Bans](policies.qmd) are known before anybody works, and a ban or charge touches bikes only if it names their class:
+
+- people don't work if their vehicle may not leave home, or enter the place where they start, in any of the
+  `start_hours`;
+- where only combustion vehicles are banned, those of the people who live there are electric;
+- a worker takes a parcel or an order only if the vehicle may go where it starts and ends at that hour. An order that no
+  worker's vehicle may bring is undone.
+
+A worker never enters a zone that is banned to them, but may leave one where they already were when the ban began.
 Parcels of a zone where only the vans are banned are the first that workers take.
 
 ## Calibration {#calibration}
 
-[Targets](calibration.qmd#targets) of `vehicle_days` and `km` move the `number` of workers. One of `trip_km` moves `time`,
-and so how far from the depot they live. `max_stops` and `max_hours` set the stops of a tour.
+[Targets](calibration.qmd#targets) of `vehicle_days`, `km` and `stops`, parcels and orders together, move the `number`
+of workers, also those of a class, and the shares of the classes stay. One of `trip_km` moves `time`, and so how far
+from where they start they live. One of `km_share` changes the `start_hours`, but not for a segment that works for
+orders. The orders have [targets of their own](on_demand.qmd#calibration).
 
 ## What to know before using it {#limits}
 
-- **The values are yours.** We found no open survey of such workers. Carriers know how many they have, and their hours and
-  stops. Who works, and from how far, is an assumption to vary.
-- **Workers may be too many.** Those who find no parcels stay at home, and the log says how many.
-- **The residents' model doesn't know that a person works here.** That person can also have a tour there at the same time.
-- **The cars are a class of their own**, such as `car`, with a matrix to add to the residents' cars before the assignment.
-- **It is for parcels from a depot.** Meals, and parcels from door to door, are [on-demand deliveries](on_demand.qmd).
-- A worker makes one tour a day, and the time to load at the depot isn't modelled.
+- **It isn't validated.** We found no open data with the days of such workers to compare it with.
+- **The values are yours.** Platforms and carriers know how many work, their vehicles, hours and stops, and publish few.
+  Who works, and from how far, is an assumption to vary.
+- **It isn't an optimum.** Orders get a worker one by one, when they are asked for, and those of one sender never go
+  together. Parcels only fill the time that orders leave.
+- **Workers may be too many.** Those without a delivery stay at home, and the log says how many.
+- **How many km workers go without a delivery depends on their number.** It isn't an output to trust more than `number`.
+- **A small change can reach a worker's whole day.** If one takes another order, so may the next. Totals change little,
+  but don't compare workers one by one between scenarios.
+- **They stay where they are between orders.** Real ones may go back to where the restaurants are, and go more km.
+- **Parcels have no latest hour.** Workers who bring meals in the evening bring parcels then too. If nobody would open
+  the door so late, give parcels to a segment of workers who start earlier.
+- **Bikes and motorcycles need times of their own.** Without a `speed` or skims of their own, their class goes at the
+  speed of cars.
+- **The residents' model doesn't know that a person works here**, nor that a household that orders a meal may not go out
+  for one. A worker can also have a tour there at the same time.
+- A worker makes one tour a day, and the time to load at a depot isn't modelled.

@@ -19,7 +19,7 @@ const DOCS = {
 };
 const NOTES = {
   households: "Each household lives in a zone. Segments weigh households by their columns.",
-  persons: "The persons of the households. Gig workers and couriers are some of them.",
+  persons: "The persons of the households. Gig workers are some of them.",
   firms: "Each firm is in a zone, and has an industry and jobs.",
   skims: "The times and distances between zones, by period and vehicle class. They come from the code around the model, so this page doesn't have them.",
   outputs: "What a run writes. This page doesn't run the model.",
@@ -271,7 +271,8 @@ function show() {
   const segment = model.segments[node];
   const isClass = node in model.classes;
   const about = segment ? `../concepts/${segment.chain}.html` : isClass ? DOCS.settings : DOCS[node];
-  const kind = segment ? ` <small>segment of ${segment.chain.replace("_", " ")}, class ${escape(segment.class)}</small>` : isClass ? " <small>vehicle class</small>" : "";
+  const of = segment?.class ? `, class ${escape(segment.class)}` : ""; // orders on demand have none
+  const kind = segment ? ` <small>segment of ${segment.chain.replace("_", " ")}${of}</small>` : isClass ? " <small>vehicle class</small>" : "";
   detail.innerHTML = `<header class="step-head"><h2>${escape(model.titles[node])}${kind}</h2><a href="${about}" target="_blank">About ${segment ? "this chain" : isClass ? "classes" : "this file"}</a></header>
     ${warningList(warningsOf(node), node)}<div id="explore-vehicle"></div><div id="explore-tables"></div>`;
   if (segment) drawVehicle(detail.querySelector("#explore-vehicle"), node, segment, saved);

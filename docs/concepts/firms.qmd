@@ -30,7 +30,7 @@ Households get parcels, are customers of services such as builders and carers, o
 live](services.qmd#driver-home). A model without any of these needs no households.
 
 A list of their **[persons](../files/households.qmd#persons)** is optional. It says who may be a [gig
-worker](gig.qmd#workers) or [courier](on_demand.qmd#couriers), such as by occupation and age.
+worker](gig.qmd#workers), such as by occupation and age.
 
 ## Parcel depots {#depots}
 

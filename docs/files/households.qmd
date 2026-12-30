@@ -12,7 +12,7 @@ A `.csv` or `.parquet` file, named by `households` in the [settings](settings.qm
 | --- | --- |
 | `household_id` | a whole number that is not repeated |
 | `home_zone_id` | a zone of the [zones](zones.qmd) |
-| any others | what the settings name: numeric for `customers`, `receives`, `parcels`, `orders` and `pickups`, such as people or income, and of any kind for [gig workers and couriers](../concepts/gig.qmd#workers) |
+| any others | what the settings name: numeric for `customers`, `receives`, `parcels`, `orders` and `pickups`, such as people or income, and of any kind for [gig workers](../concepts/gig.qmd#workers) |
 
 It is needed by segments with households among their customers, deliveries or parcels, by drivers' homes, and by
 [gig](../concepts/gig.qmd) and [on-demand](../concepts/on_demand.qmd) deliveries.
@@ -33,7 +33,7 @@ households.head()
 ## Persons {#persons}
 
 An optional `.csv` or `.parquet` file, named by `persons` in the settings, with a row for each person. It only serves to
-choose [gig workers](../concepts/gig.qmd#workers) and [couriers](../concepts/on_demand.qmd#couriers).
+choose [gig workers](../concepts/gig.qmd#workers).
 
 | Column | Meaning |
 | --- | --- |

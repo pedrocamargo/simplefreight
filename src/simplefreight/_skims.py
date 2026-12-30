@@ -21,6 +21,9 @@ class Skims:
     finite where there is no path. Its rows and columns are matched to the zones by its index, and other centroids and
     cores are ignored. Values within a zone are replaced by `intrazonal_ratio` of the settings times the smallest one
     from the zone to another.
+
+    A class with a `speed` in the settings, such as bikes, has no times of its own: they are its distances without
+    congestion at that speed, the same in every period.
     """
 
     def __init__(self, settings: Settings, zones: Zones) -> None:
@@ -30,7 +33,8 @@ class Skims:
         self._road: dict[tuple[str, str | None], tuple[np.ndarray, np.ndarray]] = {}
 
     def set_road(self, period: str, matrix: AequilibraeMatrix, classes: Sequence[str] | None = None) -> None:
-        """Set the times and distances of a period, for some vehicle classes or, by default, for all"""
+        """Set the times and distances of a period, for some vehicle classes or, by default, for all without a
+        `speed`"""
         if period not in self._periods:
             raise ValueError(f"unknown period {period!r}; expected one of {', '.join(self._periods)}")
         self._set(period, matrix, classes)
@@ -45,13 +49,24 @@ class Skims:
 
     def _set(self, period: str | None, matrix: AequilibraeMatrix, classes: Sequence[str] | None) -> None:
         time, distance = (read_skim(matrix, core, self._ids, self._ratio) for core in ("time", "distance"))
-        for name in self._classes if classes is None else classes:
+        if classes is None:
+            classes = [name for name in self._classes if period is None or "speed" not in self._classes[name]]
+        for name in classes:
             if name not in self._classes:
                 raise ValueError(f"unknown class {name!r}; expected one of {', '.join(self._classes)}")
-            self._road[name, period] = time, distance
+            speed = self._classes[name].get("speed")
+            if speed is None:
+                self._road[name, period] = time, distance
+            elif period is None:
+                self._road[name, period] = distance * np.float32(60 / speed), distance
+            else:
+                raise ValueError(f"class {name!r} has a speed: its times are its free-flow distances at that speed, "
+                                 "the same in every period, so give it to set_free_flow alone")  # fmt: skip
 
     def road(self, vehicle_class: str, period: str) -> tuple[np.ndarray, np.ndarray]:
         """The times and distances of a class in a period"""
+        if "speed" in self._classes.get(vehicle_class, {}):
+            return self.free_flow(vehicle_class), self._road[vehicle_class, None][1]
         if (vehicle_class, period) not in self._road:
             raise ValueError(f"no skims of class {vehicle_class!r} in period {period!r}: call skims.set_road")
         return self._road[vehicle_class, period]

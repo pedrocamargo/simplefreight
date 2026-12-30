@@ -52,9 +52,10 @@ print(yaml.safe_dump({"bans": bans}, sort_keys=False))
 
 # %%
 def inside(stops: pd.DataFrame) -> pd.Series:
-    """The stops in the centre, by segment"""
-    zone = "destination_id" if "destination_id" in stops else "zone_id"
-    return stops[stops[zone].isin(centre) & (stops.customer_id >= 0)].groupby("segment", observed=False).weight.sum()
+    """The stops in the centre, by the segment that gets them, without pick-ups"""
+    if "pickup" in stops:  # the trips, whose segment is that of the vehicle
+        stops = stops[~stops.pickup].rename(columns={"destination_id": "zone_id", "segment": "of", "demand": "segment"})
+    return stops[stops.zone_id.isin(centre) & (stops.customer_id >= 0)].groupby("segment", observed=False).weight.sum()
 
 
 before = inside(model.trips)
@@ -76,7 +77,7 @@ pd.DataFrame({"before": before, "made": inside(model.trips), "undone": inside(mo
 # %%
 def by_base() -> pd.Series:
     """The stops in the centre of the vehicles of firms, by where the firm is"""
-    trips = model.trips.query("segment not in ['parcels', 'gig', 'meals'] and customer_id >= 0")
+    trips = model.trips.query("segment not in ['parcels', 'gig', 'riders'] and customer_id >= 0")
     trips = trips[trips.destination_id.isin(centre)]
     inside = trips.tour_id.map(model.tours.set_index("tour_id").base_zone_id).isin(centre)
     return trips.weight.groupby(inside.map({True: "Firms in the centre", False: "Firms elsewhere"})).sum()
@@ -87,8 +88,9 @@ model.run()
 stops = {"no ban": by_base()}
 model.settings.bans = bans
 for share in (0.1, 0.25, 0.5, 0.75, 0.9):
-    for section in model.settings.classes.values():
-        section["electric"] = share
+    for name, section in model.settings.classes.items():
+        if name != "ebike":  # these are electric
+            section["electric"] = share
     model.run()
     stops[f"{share:.0%}"] = by_base()
 
@@ -105,17 +107,19 @@ ax.spines[["top", "right"]].set_visible(False)
 #
 # ## When they charge
 #
-# With half of the vehicles electric, the energy by the hour, if each vehicle plugs in when its day ends:
+# With half of the vehicles electric, and all e-bikes, the energy by the hour, if each vehicle plugs in when its day
+# ends:
 
 # %%
-for section in model.settings.classes.values():
-    section["electric"] = 0.5
+for name, section in model.settings.classes.items():
+    if name != "ebike":
+        section["electric"] = 0.5
 model.run()
 kwh = model.charging().pivot_table(index="hour", columns="assignment_class", values="kwh", aggfunc="sum", observed=True)
 kwh = kwh.reindex(range(24), fill_value=0).fillna(0)
 fig, ax = plt.subplots(figsize=(8, 3.2), layout="constrained")
 kwh[list(model.settings.classes)].plot.bar(
-    ax=ax, stacked=True, color=["#257de0", "#f47230", "#00b894"], width=0.85, edgecolor="white"
+    ax=ax, stacked=True, color=["#257de0", "#f47230", "#00b894", "#8a5a00", "#e87ba4"], width=0.85, edgecolor="white"
 )
 ax.set(xlabel="Hour", ylabel="kWh")
 ax.tick_params(axis="x", rotation=0)

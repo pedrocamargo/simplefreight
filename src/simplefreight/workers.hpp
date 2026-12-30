@@ -1,4 +1,4 @@
-// Who works today: people for each depot, or for each zone where couriers wait, more likely the nearer they live
+// Who works today: people for each depot, or for each zone of senders of orders, more likely the nearer they live
 #pragma once
 
 #include <algorithm>

@@ -16,7 +16,8 @@ A run writes, in the folder of the project:
 - `demand_results/`: `vehicles.parquet`, `vehicle_tours.parquet`, `vehicle_trips.parquet`, `vehicle_summary.parquet`
   and, if there are stops that nobody makes, `vehicle_undone.parquet`;
 - `matrices/`: the trips of every period by class, in OMX: `freight_<period>`;
-- the results database: the vehicles by link, class and direction: `freight_<period>`.
+- the results database: the vehicles by link, class and direction: `freight_<period>`. Classes with a `speed`, such as
+  e-bikes, have trips and matrices, but take no room of the cars, and aren't assigned.
 """
 
 from __future__ import annotations
@@ -51,7 +52,9 @@ def freight_model(project: Project, settings_path: str | Path) -> FreightModel:
         project.matrices.save_matrix(f"{name}.omx", matrix, procedure="simplefreight")
         if name in project.results.list()["table_name"].to_numpy():
             project.results.delete_result(name)
-        project.results.create(name, link_volumes(project, matrix), procedure="simplefreight", reference_table="links")
+        motor = [of for of in matrix if "speed" not in model.settings.classes[of]]
+        volumes = link_volumes(project, matrix, motor)
+        project.results.create(name, volumes, procedure="simplefreight", reference_table="links")
     return model
 
 
@@ -83,14 +86,15 @@ def free_flow_skims(project: Project, zone_ids: np.ndarray) -> AequilibraeMatrix
     return matrix
 
 
-def link_volumes(project: Project, trips: AequilibraeMatrix) -> pd.DataFrame:
-    """The vehicles on each link, by class and direction, on the paths of least time"""
+def link_volumes(project: Project, trips: AequilibraeMatrix, names: list[str] | None = None) -> pd.DataFrame:
+    """The vehicles on each link, by class and direction, on the paths of least time, of some matrices or of all"""
+    names = list(trips) if names is None else names
     zone_ids = np.asarray(trips.index)
     network = replace(project.road.build_network(fields=[TIME], modes=[MODE]), centroids=zone_ids)
     classes = []
-    for name in trips:
+    for name in names:
         demand = AequilibraeMatrix(index=zone_ids)
         demand[name] = np.array(trips[name])  # the columns of the result are named after it
         classes.append(TrafficClass(name=name, mode=MODE, cost=TIME, demand=demand))
     flows = TrafficAssignment(network=network, classes=classes, project=project).execute()
-    return flows[[f"{name}_{way}" for name in trips for way in ("ab", "ba", "tot")]]
+    return flows[[f"{name}_{way}" for name in names for way in ("ab", "ba", "tot")]]

@@ -3,9 +3,9 @@ title: "Parcels"
 description: "The parcels that each household and firm gets, the carriers and depots that bring them, and the vans that it takes."
 ---
 
-Parcels start with who gets them. The vans of the carriers follow. People with their own cars can bring part of them:
-these [gig workers](gig.qmd) are a chain of their own, and take their parcels before the vans. Parcels that go from door to
-door, without a depot, are [on-demand deliveries](on_demand.qmd).
+Parcels start with who gets them. The vans of the carriers follow. People with vehicles of their own can bring part of
+them: these [gig workers](gig.qmd) are a chain of their own, and take their parcels before the vans. Parcels that go
+from door to door, without a depot, are [on-demand deliveries](on_demand.qmd).
 
 ```{mermaid}
 flowchart LR
@@ -32,8 +32,8 @@ A value is of stops, not of parcels: two parcels for one door are one stop.
 ## Carrier and depot {#carriers}
 
 `carriers` has the share of each carrier, by the column of the zones that names its depots. A carrier has a share of the
-parcels of every zone, and the depot that serves the zone brings them. Nothing is chosen here, as carriers give each depot
-an area of its own.
+parcels of every zone, and the depot that serves the zone brings them. Nothing is chosen here, as carriers give each
+depot an area of its own.
 
 [Parcel depots](../synthesis/depots.qmd) makes the columns, from the real depots or from their number. In our test, real
 depots without areas of their own gave 19 to 28% more km.
@@ -41,8 +41,8 @@ depots without areas of their own gave 19 to 28% more km.
 ## The vans {#vans}
 
 A depot has as many vans as its parcels take where all vans may go anywhere, without those of gig workers. The segment
-may have an `electric` share of its own, or a column of the zones with the share of each depot. Without it, the vans have
-the share of their class. Where that is a column of the firms, give the segment an `electric` of its own.
+may have an `electric` share of its own, or a column of the zones with the share of each depot. Without it, the vans
+have the share of their class. Where that is a column of the firms, give the segment an `electric` of its own.
 
 ## Tours and start hours {#tours}
 

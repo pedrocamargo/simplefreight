@@ -25,13 +25,15 @@ Each target has one setting to move, so that you know what a calibration did:
 | Measure | What it moves |
 | --- | --- |
 | `vehicles` of a class, without those [added](goods.qmd#too-few) | the vehicles that firms have |
-| `vehicle_days`, those that go out | `goes_out` and `parcels`; for goods, the `tours_a_day` of a truck; for gig workers and couriers, their `number` |
-| `stops`: deliveries, parcels or orders | `receives`, `parcels`, the `number` of gig workers, or the `orders` [with their couriers](on_demand.qmd#calibration) |
+| `vehicle_days`, those that go out | `goes_out` and `parcels`; for goods, the `tours_a_day` of a truck; for gig workers, their `number` |
+| `stops`: deliveries, parcels or orders | `receives`, `parcels`, the `number` of gig workers, or the `orders` of [on-demand deliveries](on_demand.qmd#calibration) |
 | `stops_per_tour` | the `constant` of `go_on`; for services only |
-| `trip_km` | the coefficients of time of the `customers`, `suppliers`, `workers` of parcels or `pickups` |
-| `km` | the rates: `goes_out`, `receives`, `parcels`, `orders` or the `number` of gig workers; with a target of `vehicle_days` for services, or of `stops` for goods and orders, the coefficients of time |
-| `km_share` by period, but not for on-demand deliveries | the start hours |
+| `trip_km` | the coefficients of time of the `customers`, `suppliers`, `workers` or `pickups` |
+| `km` | the rates: `goes_out`, `receives`, `parcels` or the `number` of gig workers; with a target of `vehicle_days` for services, or of `stops` for goods, the coefficients of time |
+| `km_share` by period, but not for gig workers who bring orders | the start hours |
 | `stops_share` by band of stops | the shares of `max_stops`, of goods with [rounds of each firm](goods.qmd#rounds) |
+
+A segment of [on-demand deliveries](on_demand.qmd#calibration) takes targets of `stops` and `trip_km` only.
 
 Start with `vehicles`, from a register of vehicles by owner or a survey, and then with those that go out. If more would
 have to go out for services than the firms of an industry have, the firms get more. That is an error if a target also
@@ -100,7 +102,8 @@ can move.
 
 Counts say how much traffic there is. They can't say whether it comes from more tours, more stops or longer trips, so
 `fit_to_counts` changes only the rates. You assign the trips by segment and give it the volumes of each segment at the
-count sites ([counts](../files/counts.qmd)).
+count sites ([counts](../files/counts.qmd)). The rate of gig deliveries is the `number` of workers, and the `orders`
+that they bring move with it.
 
 Each factor comes with its standard error and with `from_counts`, the part of it that the counts decide:
 

@@ -1,15 +1,15 @@
 # %% [raw]
 # ---
 # title: "Parcels by motorcycle, from door to door"
-# description: "Couriers for documents, parts and parcels, with travel times of their own, beside rounds from a depot."
+# description: "Documents, parts and parcels by motorcycle, with travel times of their own, beside rounds from a depot."
 # categories: [Step by step]
 # order: 3
 # ---
 
 # %% [markdown]
-# In cities such as São Paulo and Rio de Janeiro, motorcycle couriers take documents, parts and parcels from one door to
-# another within the hour. This example adds them to the model of Mount Isa, gives motorcycles faster trips through
-# queues, and compares these couriers with motorcycles that load at a depot.
+# In cities such as São Paulo and Rio de Janeiro, motorcycles take documents, parts and parcels from one door to another
+# within the hour. This example adds these orders to the model of Mount Isa, with riders who bring them, gives
+# motorcycles faster trips through queues, and compares these riders with motorcycles that load at a depot.
 #
 # Every value is made up, for a town far smaller than these cities. Only how the settings work carries over.
 
@@ -28,45 +28,47 @@ temporary = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # removed w
 root = Path(shutil.copytree("mount_isa", Path(temporary.name) / "mount_isa"))
 
 # %% [markdown]
-# ## The segment
+# ## The segments
 #
-# Firms get most of these orders, and offices, shops and workshops send them. Some go between households, such as things
-# sold second-hand. They come through the working day, and may take an hour:
+# The orders are a segment of [on-demand deliveries](../concepts/on_demand.qmd), and the riders who bring them one of
+# [gig deliveries](../concepts/gig.qmd). Firms get most of these orders, and offices, shops and workshops send them.
+# Some go between households, such as things sold second-hand. They come through the working day, and may take an hour:
 
 # %%
-express = """
-chain: on_demand
-class: motorcycle
-orders:
-  firms: {office: 0.15, service: 0.08, retail: 0.08, industrial: 0.05}
-  households: {persons: 0.003}
-  jobs_power: 0.5
-order_hours: {8: 0.1, 9: 0.15, 10: 0.15, 11: 0.1, 13: 0.1, 14: 0.15, 15: 0.15, 16: 0.1}
-pickups:
-  firms: {office: 1, retail: 1, industrial: 0.5}
-  households: {constant: 0.02}
-  jobs_power: 0.5
-  time: -0.05
-pickup_minutes: 5
-max_minutes: 60
-max_orders: 3
-workers:
-  number: 20
-  time: -0.05
-  where: {age: {min: 18, max: 64}, worker: [0, 2]}
-start_hours: {8: 0.6, 9: 0.2, 13: 0.2}
-shift_hours: {4: 0.4, 8: 0.6}
-stop_minutes: 4
+segments = """
+express:
+  chain: on_demand
+  orders:
+    firms: {office: 0.15, service: 0.08, retail: 0.08, industrial: 0.05}
+    households: {persons: 0.003}
+    jobs_power: 0.5
+  order_hours: {8: 0.1, 9: 0.15, 10: 0.15, 11: 0.1, 13: 0.1, 14: 0.15, 15: 0.15, 16: 0.1}
+  pickups:
+    firms: {office: 1, retail: 1, industrial: 0.5}
+    households: {constant: 0.02}
+    jobs_power: 0.5
+    time: -0.05
+  pickup_minutes: 5
+  max_minutes: 60
+  stop_minutes: 4
+express_riders:
+  chain: gig
+  class: motorcycle
+  works_for: express
+  workers:
+    number: 20
+    time: -0.05
+    where: {age: {min: 18, max: 64}, worker: [0, 2]}
+  start_hours: {8: 0.6, 9: 0.2, 13: 0.2}
+  max_hours: {4: 0.4, 8: 0.6}
 """
 path = root / "freight" / "settings.yml"
 settings = yaml.safe_load(path.read_text(encoding="utf-8"))
-settings["segments"]["express"] = yaml.safe_load(express)
+settings["segments"].update(yaml.safe_load(segments))
 _ = path.write_text(yaml.safe_dump(settings, sort_keys=False), encoding="utf-8")
 with Project.open(root) as project:
     model = project.run["freight_model"]()
-model.totals().loc[["parcels", "gig", "meals", "express"], ["vehicle_days", "stops", "km", "trip_km", "undone"]].round(
-    1
-)
+model.totals().loc[["parcels", "gig", "riders", "express_riders"], ["vehicle_days", "stops", "km", "trip_km"]].round(1)
 
 
 # %% [markdown]
@@ -80,20 +82,15 @@ def kinds(trips: pd.DataFrame) -> pd.Series:
     return trips.customer_id.map(firms.industry).where(trips.customer == "firm", "household").value_counts()
 
 
-trips = model.trips[model.trips.segment == "express"]
-pd.DataFrame({"pick-ups": kinds(trips[trips.pickup]), "orders": kinds(trips[trips.waited.notna()])}).fillna(0).astype(
-    int
-)
+trips = model.trips[model.trips.demand == "express"]
+pd.DataFrame({"pick-ups": kinds(trips[trips.pickup]), "orders": kinds(trips[~trips.pickup])}).fillna(0).astype(int)
 
 # %% [markdown]
-# A courier can take up to three orders of one sender together. Here few senders have two within minutes, so nearly
-# every order has a pick-up of its own.
-#
 # ## Times of their own
 #
 # Motorcycles pass the queues that hold cars up, so give them [their own skims](../files/skims.qmd#classes). The example
 # has no congestion. Say that all trips from 7:00 to 19:00 take 80% longer by car, and 20% longer by motorcycle. First,
-# couriers ride at the speed of cars, and then at their own:
+# motorcycles ride at the speed of cars, and then at their own:
 
 # %%
 free_flow = model.skims.free_flow("motorcycle")
@@ -110,14 +107,13 @@ def slow_down(factor: float) -> None:
 
 
 def result() -> dict[str, float]:
-    """What the couriers of the last run did"""
-    trips = model.trips[model.trips.segment == "express"]
-    orders = trips.waited.notna()
+    """What the express riders of the last run did"""
+    waited = model.trips[model.trips.demand == "express"].waited.dropna()
     return {
-        "orders brought": orders.sum(),
-        "find no courier": (model.undone.segment == "express").sum(),
-        "mean minutes to the door": trips.waited.mean(),
-        "km an order": trips.km.sum() / orders.sum(),
+        "orders brought": len(waited),
+        "find nobody": (model.undone.segment == "express").sum(),
+        "mean minutes to the door": waited.mean(),
+        "km an order": model.trips[model.trips.segment == "express_riders"].km.sum() / len(waited),
     }
 
 
@@ -147,10 +143,11 @@ rounds = {
     "stop_minutes": 4,
 }
 settings["segments"]["express"] = rounds
+del settings["segments"]["express_riders"]
 _ = path.write_text(yaml.safe_dump(settings, sort_keys=False), encoding="utf-8")
 slow_down(1.0)
 model.run()
-door_to_door = model.totals().loc["express"]
+door_to_door = model.totals().loc["express_riders"]
 with Project.open(root) as project:
     model = project.run["freight_model"]()
 from_depot = model.totals().loc["express"]
