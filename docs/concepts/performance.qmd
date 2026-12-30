@@ -179,9 +179,9 @@ city of 4,000 zones and 400,000 firms, with four classes:
 
 | Highest memory | GB |
 | --- | ---: |
-| The day, without trip matrices | 1.5 |
-| With the matrices of one period at a time | 2.3 |
-| With those of all four periods | 3.8 |
+| The day, without trip matrices | 1.6 |
+| With the matrices of one period at a time | 2.7 |
+| With those of all four periods | 4.3 |
 
 The skims are next: 4 bytes for time and 4 for distance, for each pair of zones and period, and again for free flow. For
 4,000 zones that is 128 MB each, or 0.6 GB here. Classes with skims of their own need as much again, so those that share
@@ -197,10 +197,14 @@ factors are held at a time.
 table(list(results["computer"].items()), ["Computer", ""])
 busy = [case["cpu_before"] for case in cases]
 print(
-    f"\nEach case ran in a process of its own. Before each, other programs used {min(busy):.0f}% to {max(busy):.0f}% of "
-    "the processor."
+    "\nEach case ran in a process of its own. Before each, other programs used at most "
+    f"{max(max(busy), 1):.0f}% of the processor."
 )
 ```
+
+The computer is a virtual machine, on a processor with six fast cores and eight slow ones. The benchmark kept to the 12
+threads of the fast ones, with `taskset -c 0-11`. On all 16 threads, the day of the city above took from 3.0 to 4.2
+seconds from one run to the next, instead of 3.2, as the fast cores then wait for the slow ones.
 
 [`benchmarks/speed.py`](https://github.com/pedrocamargo/simplefreight/blob/main/benchmarks/speed.py) makes the cities
 and writes the results that this page reads, in about half an hour:

@@ -1,7 +1,8 @@
 """Time and memory of a day by size of the city, chain and number of threads, on the made-up region of the tests
 
-    python benchmarks/speed.py             # about twenty minutes, on an idle computer
+    python benchmarks/speed.py             # about half an hour, on an idle computer
     python benchmarks/speed.py --smoke     # small cities, to try the script
+    taskset -c 0-11 python benchmarks/speed.py    # on Linux, with some of the threads: those of the fast cores
 
 Each case runs in a process of its own, once other programs use less than 10% of the CPU, or after two minutes. A time
 is the median of five runs. Memory is the highest working set from the time that the skims are in, sampled every 10 ms.
@@ -32,7 +33,9 @@ from region import CLASSES, GIG, ON_DEMAND, PARCELS, RIDERS, SEGMENTS, set_skims
 from simplefreight import FreightModel
 
 ROOT = Path(__file__).parents[1]
-ALL = psutil.cpu_count() or 1
+ALL = (
+    len(psutil.Process().cpu_affinity() or [0]) if hasattr(psutil.Process, "cpu_affinity") else psutil.cpu_count() or 1
+)
 GRIDS: dict[
     str, Any
 ] = {  # zones and firms: of the cities by size, of those with more firms in the same zones, and for the threads
@@ -129,7 +132,7 @@ def computer() -> dict:
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout
     return {
         "Processor": name,
-        "Cores and threads": f"{psutil.cpu_count(logical=False)} and {ALL}",
+        "Threads used": f"{ALL} of {psutil.cpu_count()}",
         "Memory": f"{psutil.virtual_memory().total / 2**30:.0f} GB",
         "Operating system": platform.platform(),
         "Python and NumPy": f"{platform.python_version()} and {np.__version__}",
