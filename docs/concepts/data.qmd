@@ -29,6 +29,9 @@ businesses will do. Jobs by place of work and industry are the most common base:
 | United States | the LEHD origin-destination statistics (LODES), by industry group and census block |
 | Brazil | RAIS, the yearly register of formal jobs, by establishment |
 
+Large firms make fewer trips per job than small ones. If your zones have no count of firms, [synthetic
+firms](../synthesis/index.qmd) give them one, by industry and size, from the tables that your country publishes.
+
 Trips per job depend on density: places with few jobs often make more truck trips per job. If your data show it, add a
 column to the zones, such as jobs times a factor, and name it in the settings.
 

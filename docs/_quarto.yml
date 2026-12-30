@@ -7,6 +7,7 @@ project:
     - "*.qmd"
     - "concepts/*.qmd"
     - "files/*.qmd"
+    - "synthesis/*.qmd"
     - "explore/*.qmd"
     - "examples/**/*.qmd"
     - "examples/**/*.ipynb"
@@ -31,6 +32,8 @@ website:
         href: concepts/index.qmd
       - text: "Model structure"
         href: setup.qmd
+      - text: "Synthetic firms"
+        href: synthesis/index.qmd
       - text: "Examples"
         href: examples/index.qmd
       - text: "API reference"
@@ -78,6 +81,13 @@ website:
             - files/calibration-targets.qmd
             - files/counts.qmd
             - files/outputs.qmd
+    - id: synthesis
+      title: "Synthetic firms"
+      style: docked
+      contents:
+        - synthesis/index.qmd
+        - text: "Example"
+          href: examples/synthetic_firms.ipynb
     - id: examples
       title: "Examples"
       style: docked
@@ -91,6 +101,9 @@ website:
           contents:
             - examples/one_vehicle.ipynb
             - examples/keyed_draws.ipynb
+        - section: "Synthetic firms"
+          contents:
+            - examples/synthetic_firms.ipynb
         - section: "Calibration"
           contents:
             - examples/calibration.ipynb
@@ -135,6 +148,11 @@ quartodoc:
         - FreightModel
         - name: Skims
           package: simplefreight._skims
+    - title: "Synthetic firms"
+      desc: "The firms of a region by zone, industry and jobs, from the tables that there are."
+      contents:
+        - name: synthesise_firms
+          package: simplefreight.synthesis
 
 format:
   html:

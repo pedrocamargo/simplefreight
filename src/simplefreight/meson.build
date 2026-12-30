@@ -8,6 +8,6 @@ py.extension_module(
 )
 
 py.install_sources(
-    ['__init__.py', '_calibration.py', '_model.py', '_settings.py', '_simulation.py', '_skims.py'],
+    ['__init__.py', '_calibration.py', '_model.py', '_settings.py', '_simulation.py', '_skims.py', 'synthesis.py'],
     subdir: 'simplefreight',
 )
