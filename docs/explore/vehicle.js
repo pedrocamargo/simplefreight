@@ -190,11 +190,49 @@ function rounds(owner, things, chosen, home = false) {
   };
 }
 
+// On demand -------------------------------------------------------------------------------------------------------------
+
+const onDemand = {
+  inputs: () => [number("pickup", "minutes to the pick-up", 5, 0, 60, 1), number("door", "minutes from there to the door", 8, 0, 60, 1)],
+  note: "An example, not a forecast: every order takes the same minutes, as the page doesn't read the skims.",
+  cards: () => [
+    card("order", "An order, with a courier who is free"),
+    card("day", "Orders and couriers through the day", "The orders of each hour, and how many the couriers who are out could bring, one after another"),
+    card("decay", "Who sends an order", "The factor on the odds of a sender, by its minutes to the customer"),
+    card("start", "When couriers start"),
+  ],
+  draw(part, segment, values) {
+    const minutes = [values.pickup, segment.pickup_minutes, values.door];
+    const total = minutes.reduce((a, b) => a + b, 0);
+    const each = total + segment.stop_minutes;
+    const names = ["to the pick-up", "at the pick-up", "to the door"];
+    part("order").innerHTML =
+      facts([
+        ["Minutes to the door", format(total)],
+        ["Minutes that it may wait for a courier", format(Math.max(0, segment.max_minutes - total))],
+        ["Orders that a courier brings in an hour", format(60 / each)],
+      ]) +
+      (total > segment.max_minutes
+        ? '<p class="warning">Too far: no courier brings it within max_minutes.</p>'
+        : charts.stacked(["time of the order"], names.map((name, i) => ({ name, color: [ORANGE, GREEN, BLUE][i], values: [minutes[i] / total] }))));
+    const series = [
+      { name: "orders", color: BLUE, values: segment.orders },
+      { name: "what couriers could bring", color: ORANGE, values: segment.at_work.map((n) => (n * 60) / each) },
+    ];
+    const text = (h) => `${h}:00`;
+    part("day").innerHTML =
+      charts.legend(series) + charts.lines({ x: range(24), series, label: "clock hour", tickText: text, ends: false, width: chartWidth(part("day")) });
+    decay(part, segment, values, "minutes to the customer", "a sender");
+    startHours(part, segment);
+  },
+};
+
 const EXAMPLES = {
   services,
   goods: rounds("firm", "deliveries", { title: "Who brings a delivery", who: "a supplier", to: "customer" }),
   parcels: rounds("depot", "parcels"),
   gig: rounds("depot", "parcels", { title: "Who works", who: "a person", to: "depot" }, true),
+  on_demand: onDemand,
 };
 
 // A vehicle class -------------------------------------------------------------------------------------------------------

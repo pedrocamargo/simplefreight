@@ -384,9 +384,8 @@ classified counts:
 
 ## Known limitations and engine boundary {#limitations}
 
-- **On-demand instant meals are out of scope.** Restaurant-to-door deliveries (one restaurant to one or two homes with no
-  fixed carrier depot, such as iFood) are not natively represented by `gig` (`gig.hpp` requires a `parcels` segment with
-  depot columns). Model them outside simplefreight if they matter to your study.
+- **On-demand deliveries have a chain of their own.** Meals, and parcels that go at once from door to door without a
+  depot, aren't in the three patterns here: see [on-demand deliveries](../concepts/on_demand.qmd).
 - **One tour per worker-day.** Each `gig_moto` worker performs a single `home → depot → stops → home` tour and does not
   return to the depot for a second wave.
 - **One worker per household.** Across all `gig` segments combined, a household can supply at most one worker.

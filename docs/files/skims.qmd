@@ -19,7 +19,7 @@ for period in model.periods:
 
 - **`set_road`** is needed for every period: the times that vehicles drive.
 - **`set_free_flow`** is needed by [goods deliveries](../concepts/goods.qmd), [parcels](../concepts/parcels.qmd), [gig
-  workers](../concepts/gig.qmd) and [drivers' homes](../concepts/services.qmd#driver-home), which don't change with
+  workers](../concepts/gig.qmd), [couriers](../concepts/on_demand.qmd#couriers) and [drivers' homes](../concepts/services.qmd#driver-home), which don't change with
   congestion.
 
 Rows and columns are matched to the zones by the matrix's index. Other centroids and other cores are ignored. A pair with

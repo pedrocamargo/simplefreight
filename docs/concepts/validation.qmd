@@ -77,7 +77,7 @@ where.
 ::: {.callout-warning}
 ## Vans are not validated against traffic counts
 
-Goods vans, parcels and services have been compared with surveys, for their stops, km and tours. Gig deliveries haven't
-been compared with anything. Most cities count vans with cars. In Rio de Janeiro, which counts them apart, their tours
+Goods vans, parcels and services have been compared with surveys, for their stops, km and tours. Gig and on-demand
+deliveries haven't been compared with anything. Most cities count vans with cars. In Rio de Janeiro, which counts them apart, their tours
 missed the mark that trucks were held to. Use their volumes on roads with care.
 :::

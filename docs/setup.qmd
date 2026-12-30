@@ -32,7 +32,7 @@ mount_isa/                               the AequilibraE project
 │   ├── settings.yml                     periods, vehicle classes and segments
 │   ├── firms.csv                        a row for each firm
 │   ├── households.csv                   a row for each household
-│   ├── persons.csv                      a row for each person of these, for gig workers
+│   ├── persons.csv                      a row for each person of these, for gig workers and couriers
 │   └── targets.csv                      the targets of the calibration
 ├── demand_results/                      vehicles, tours, trips and summary, written by a run
 ├── matrices/                            trip matrices, written by a run

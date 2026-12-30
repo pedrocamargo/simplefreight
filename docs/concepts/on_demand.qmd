@@ -1,0 +1,166 @@
+---
+title: "On-demand deliveries"
+description: "Meals, and parcels by motorcycle from door to door: who asks for them, who sends them, who the couriers are, and which of them brings each order."
+---
+
+People with a motorcycle, a bicycle or a car bring meals from restaurants to homes, and documents, parts and parcels from
+one door to another. No depot has these orders, and nobody plans a round: each goes at once from who sends it to who gets
+it, with a courier who waits for work.
+
+In the model, **each courier is a firm of one vehicle**: a person of your list, with a home, a vehicle and the hours in
+which they take orders.
+
+```{mermaid}
+flowchart LR
+  H[("Households<br/>and firms")] --> A["1. Orders that each<br/>gets today, and<br/>at what time"] --> B["2. Who sends<br/>each: a firm<br/>or household"]
+  B --> C["3. Where couriers<br/>wait for orders"] --> D["4. Who they are,<br/>when they start<br/>and for how long"]
+  P[("Persons and<br/>households")] --> D
+  D --> E["5. Each order in turn:<br/>the courier who<br/>is there first"] --> T["Tours: home, pick-ups<br/>and customers, home"]
+  R[("Restrictions")] --> B & D & E
+```
+
+```yaml
+meals:
+  chain: on_demand
+  class: motorcycle
+  orders: # who gets them
+    households: {persons: 0.03}
+    firms: {office: 0.03}
+    jobs_power: 0.5
+  order_hours: {12: 0.3, 13: 0.1, 19: 0.4, 20: 0.2}
+  pickups: # who sends them
+    firms: {restaurants: 1}
+    jobs_power: 0.5
+    time: -0.2
+  pickup_minutes: 5
+  max_minutes: 45
+  max_orders: 2
+  workers:
+    number: 300
+    time: -0.1
+    where: {motorcycles: {min: 1}, occupation: [courier, none]}
+  start_hours: {11: 0.4, 18: 0.6}
+  shift_hours: {2: 0.4, 4: 0.4, 8: 0.2}
+  stop_minutes: 3
+```
+
+Make a segment for each kind of order, such as meals and express parcels: they have other senders, hours and couriers.
+
+## Which chain for which motorcycle {#motorcycles}
+
+What decides is who has the orders before the rider does, not the vehicle:
+
+| The rider | Chain |
+| --- | --- |
+| takes one order, or a few of one sender, at once from door to door | `on_demand` |
+| loads parcels at a carrier's depot, with a motorcycle or car of their own | [`gig`](gig.qmd) |
+| loads them there with a motorcycle of the carrier | [`parcels`](parcels.qmd), with a class of its own |
+| is staff of a shop or restaurant that plans its rounds | [`goods`](goods.qmd), with the firm's motorcycles |
+
+A city can have all of them, each with its own orders. Don't count an order in two.
+
+## Orders {#orders}
+
+`orders` has the orders a day of each customer, on average, as for [parcels](parcels.qmd#parcels): of a household, by its
+columns, and of a firm, by its industry and [size](firms.qmd#size). The total of a zone is rounded up or down, and each order
+is drawn a household or firm there.
+
+`order_hours` are the shares of the orders by the hour in which they **ask for a courier**: for a meal, when it is nearly
+ready, not when somebody pays for it. The minute is drawn too.
+
+If couriers start at 11:00 and later, an order at 0:30 is for those who are still out since the evening.
+
+## Who sends them {#pickups}
+
+An order of customer $i$ comes from zone $j$ with the probability
+
+$$
+P_{ij} = \frac{W_j\,e^{\beta_t t_{ji}}}{\sum_k W_k\,e^{\beta_t t_{ki}}}
+$$
+
+where $W_j$ is the weight of the `pickups` there, $t_{ji}$ the minutes from there to the customer in that period, and
+$\beta_t$ is `time`, below 0. Only zones from where a courier can be at the door in time count. Then a firm or household of
+that zone sends it, in proportion to its weight.
+
+The choice is the customer's, who doesn't know where the couriers are. Senders can be households too, such as for things
+sold between people.
+
+## Couriers {#couriers}
+
+`number` is how many people take orders today. It is an input, and the most important one: with more couriers, each has
+fewer orders, and starts nearer to them.
+
+They wait where orders are picked up: each zone has couriers in proportion to its orders of the day. Who they are is as for
+[gig workers](gig.qmd#workers): people who meet the conditions of `where`, more likely the nearer they live to that zone. A
+household has one worker at most, in all segments of both chains together.
+
+Each leaves home at one of the `start_hours`, and takes orders for some `shift_hours`, by the shares given. Give a
+spread of hours, not one: in Brazil, half of the app couriers in a study for the platforms' association have another job
+[@cebrap2025].
+
+## Which courier brings an order {#dispatch}
+
+Orders are given out one by one, in the order in which they ask for a courier. Each goes to **the courier who can be at the
+pick-up first**: one who waits nearby, or one who will soon be done with another order. The courier then
+
+1. rides there, and takes `pickup_minutes`;
+2. rides to the customer, and takes `stop_minutes`;
+3. waits there for the next order.
+
+A courier only takes an order that is at the door within `max_minutes` of asking, and picks nothing up after the end of the
+shift. Those who are done go home then.
+
+**Orders of one sender can go together**, up to `max_orders`. One is added to those of a courier who hasn't left yet if all
+are still in time, and if that takes the courier less extra time than another one would need for it.
+
+These are the rules of the meal delivery problem of @reyes2018, without their optimization: they plan ahead for all orders
+together, and this model gives each to a courier as it comes. Real couriers also decline orders and move to busier places,
+which neither includes.
+
+### Too few couriers {#too-few}
+
+Orders that no courier can bring in time are [undone](../files/outputs.qmd#undone), and the log says how many. If you trust
+the orders more than the `number` of couriers, give their class a `max_growth` above 1: more people then work, up to that many
+times the number, until all orders have a courier. The log says how many were needed.
+
+## Electric vehicles and bans {#electric}
+
+`electric` is the share of the couriers' vehicles that is electric, or a column of the households with it. Without it, the
+share is that of the class. With a [range](policies.qmd#range), an electric vehicle takes no order after which it couldn't
+get home.
+
+[Bans](policies.qmd) of the class are known before anybody rides:
+
+- people don't work if their vehicle may not leave home, or enter the zone where they wait, in any of the `start_hours`;
+- where only combustion vehicles are banned, those of the people who live there are electric;
+- nobody sends an order from a zone that is closed to all couriers at that hour, so customers choose others;
+- a courier only gets orders between zones where the vehicle may go. Those to a zone closed to all of them are undone.
+
+## Calibration {#calibration}
+
+| [Target](calibration.qmd#targets) | What it moves |
+| --- | --- |
+| `stops`, the orders brought | `orders`, and with them the `number` of couriers |
+| `vehicle_days`, the couriers who go out | the `number` of couriers only |
+| `trip_km` | `time` of the `pickups`, and so how far away the senders are |
+| `km` | the same as `stops`; with a target of `stops` too, `time` of the `pickups` |
+
+`stops` can have targets [by industry and size](calibration.qmd#industries) of the customer. `km_share` can't, as couriers ride
+when there are orders: change `order_hours`.
+
+The trips to a pick-up count in `trip_km` and `km`, but the pick-ups don't count as stops.
+
+## What to know before using it {#limits}
+
+- **It isn't validated.** We found no open data with the orders, senders and couriers of a city to compare it with.
+- **The values are yours.** Platforms know them, and publish few. Surveys of couriers give hours, and travel surveys the meals
+  that households order.
+- **How many km couriers ride without an order depends on their number.** It isn't an output to trust more than `number`.
+- **A small change can reach a courier's whole day.** If one takes another order, so may the next. Totals change little,
+  but don't compare couriers one by one between scenarios.
+- **They stay where they are between orders.** Real ones may go back to where the restaurants are, and ride more km.
+- **Bicycles and motorcycles need times of their own.** Give their class [its own skims](../files/skims.qmd#classes), or they
+  ride at the speed of cars.
+- **The residents' model doesn't know that a person works here**, nor that a household that orders a meal may not go out for
+  one.
+- A courier has one shift a day, takes orders of one segment, and doesn't pick up at two senders on one ride.

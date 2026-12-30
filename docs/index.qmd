@@ -30,8 +30,10 @@ flowchart LR
   H --> Q2
   Q2 -->|parcels left| P2
   F --> P0
-  R --> P2 & Q2
-  S3 & G3 & P3 & Q2 --> T[("Vehicles,<br/>tours, trips")]
+  H --> D1["On demand: the<br/>orders that each<br/>household and firm<br/>gets, and who<br/>sends them"] --> D2["Couriers, each<br/>with a vehicle:<br/>who brings<br/>each order"]
+  F --> D1
+  R --> P2 & Q2 & D2
+  S3 & G3 & P3 & Q2 & D2 --> T[("Vehicles,<br/>tours, trips")]
 ```
 
 It is the commercial counterpart of [simpletour](https://pedrocamargo.github.io/simpletour/), and follows the same
@@ -45,7 +47,7 @@ simplefreight comes with no parameters. Every value on this site, those of the e
 show how the model works. [Data](concepts/data.qmd) says where to get yours.
 :::
 
-## Four chains of decisions
+## Five chains of decisions
 
 | Chain | Who decides | What, in this order |
 | --- | --- | --- |
@@ -53,6 +55,7 @@ show how the model works. [Data](concepts/data.qmd) says where to get yours.
 | [Goods deliveries](concepts/goods.qmd) | each firm and household that gets them, and then the supplier | the deliveries that each gets today; the supplier of each, a firm with a vehicle that may go there; the type of truck; the tours; how many trucks go out; when they start |
 | [Parcels](concepts/parcels.qmd) | each household and firm | the parcels that it gets today; the carrier, and the depot that serves the zone; the depot's vans and which are electric; their tours; when they start |
 | [Gig deliveries](concepts/gig.qmd) | people with a car of their own | who works, and for which depot; when each leaves home; which of the depot's parcels each takes, before the vans |
+| [On-demand deliveries](concepts/on_demand.qmd) | each household and firm that gets an order, and people with a vehicle of their own | the orders that each gets today, such as meals, and when; who sends each; who the couriers are, and their hours; which courier brings each order, from door to door |
 
 **Restrictions come before the routes.** The settings say [which types of vehicle are banned in which
 zones](files/settings.qmd#bans). That and the range of electric vehicles are known when customers and suppliers are chosen
@@ -67,8 +70,8 @@ segmented](concepts/index.qmd#segmentation).
 
 Use simplefreight when you want
 
-- the vehicles of trades, services, goods deliveries and parcels in a city's traffic, those of gig workers included, by
-  class and time of day;
+- the vehicles of trades, services, goods deliveries, parcels and meals in a city's traffic, those of gig workers and couriers
+  included, by class and time of day;
 - to know who makes the trips: results by industry and size of firm, by household, by type of vehicle and fuel;
 - policies by zone: truck bans, delivery windows, zones for electric vehicles only and cordon charges;
 - the electrification of fleets, with their range and the energy that they charge, by zone and hour;

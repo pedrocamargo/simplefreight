@@ -25,8 +25,9 @@ included [@mcfadden1978; @train2009].
 | The rounding of the parcels of a zone, and who gets each | zone, carrier, number of the parcel |
 | Which vans of a depot are electric | zone of the depot, carrier, number of the van |
 | The start hour of a planned tour | firm or depot, lowest zone of the tour |
-| Who is a gig worker | person, or household without a list of persons |
-| When a gig worker starts, and if the car is electric | person; household |
+| Who is a gig worker or courier | person, or household without a list of persons |
+| When these start, how long a courier works, and if the vehicle is electric | person; household for the last |
+| The rounding of the orders of a zone; the minute of each, and who sends and who gets it | zone, segment, number of the order |
 | The owner of a vehicle that is [added](goods.qmd#too-few) | zone, class, its number among them |
 
 Everyone goes by their id, and segments and classes by their name. Results don't depend on the number of threads, on the
@@ -41,6 +42,8 @@ lowest draws of their zone (and industry, for those that go out), as many as the
 - **Growth mostly adds.** With 1% more vehicles, 95% to 99% of those of before stay with their owners, and those of
   services with the same day.
 - **More electric vehicles** are some of the others converted. The rest of the day stays as it was.
+- **Orders on demand** stay the same with other couriers. Which courier brings each depends on all the orders before it, so
+  [days of couriers change more](on_demand.qmd#limits).
 - **A feedback loop settles**, as a small change of the times moves few vehicles.
 
 ## Between scenarios {#scenarios}

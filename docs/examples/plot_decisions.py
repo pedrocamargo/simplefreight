@@ -8,7 +8,8 @@
 # ---
 
 # %% [markdown]
-# The [four chains](../concepts/index.qmd#chains) of the model, for one firm, depot or worker at a time.
+# The [chains](../concepts/index.qmd#chains) of the model, for one firm, depot or worker at a time. On-demand deliveries
+# have an example of their own, [meals on demand](meals.ipynb).
 
 # %%
 import shutil
@@ -159,7 +160,7 @@ model.settings.segments["gig"]["workers"]
 # This is one of them, and their household:
 
 # %%
-worker = vehicles[vehicles.person_id >= 0].iloc[0]
+worker = vehicles[(vehicles.person_id >= 0) & (vehicles.assignment_class == "car")].iloc[0]
 persons.loc[[worker.person_id]].join(households, on="household_id")
 
 # %% [markdown]

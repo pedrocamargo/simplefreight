@@ -30,6 +30,10 @@ classes:
     electric: 0.1
     kwh_per_km: 0.2
     charger_kw: 7
+  motorcycle: # those of couriers
+    electric: 0.1
+    kwh_per_km: 0.04
+    charger_kw: 1
 
 segments:
   trades: # builders, electricians and plumbers, whose drivers keep half of the vans at home overnight
@@ -89,6 +93,25 @@ segments:
     max_stops: 25
     max_hours: 4
     stop_minutes: 4
+  meals: # each order goes at once from who makes it to who asked for it, with a courier who waits for orders
+    chain: on_demand
+    class: motorcycle
+    orders:
+      households: {persons: 0.015}
+      firms: {office: 0.03, service: 0.02}
+      jobs_power: 0.5
+    order_hours: {11: 0.05, 12: 0.15, 13: 0.1, 17: 0.1, 18: 0.25, 19: 0.2, 20: 0.1, 21: 0.05} # when they ask for a courier
+    pickups: {firms: {retail: 1}, jobs_power: 0.5, time: -0.3} # more likely near who asks
+    pickup_minutes: 5
+    max_minutes: 40 # from when an order asks for a courier to the door
+    max_orders: 2 # of one sender, taken together
+    workers:
+      number: 25
+      time: -0.1 # more likely near where they wait for orders
+      where: {age: {min: 18, max: 64}, worker: [0, 2]}
+    start_hours: {11: 0.3, 17: 0.5, 18: 0.2}
+    shift_hours: {2: 0.4, 4: 0.4, 6: 0.2} # how long each takes orders
+    stop_minutes: 3
 
 # Where vehicles are not allowed, and what they pay. Take out the # to try them
 # bans:

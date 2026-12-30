@@ -108,7 +108,14 @@ tours.groupby([tours.firm_id.map(firms.industry), "segment"], observed=True).km.
 # Trips by the hour that they start in:
 
 # %%
-colors = {"trades": "#257de0", "deliveries": "#f47230", "parcels": "#00b894", "care": "#8a5a00", "gig": "#7c4dbd"}
+colors = {
+    "trades": "#257de0",
+    "deliveries": "#f47230",
+    "parcels": "#00b894",
+    "care": "#8a5a00",
+    "gig": "#7c4dbd",
+    "meals": "#e87ba4",
+}
 hourly = model.trips.groupby(["hour", "segment"], observed=True).weight.sum().unstack(fill_value=0)
 fig, ax = plt.subplots(figsize=(8, 3.5), layout="constrained")
 hourly = hourly.reindex(index=range(24), columns=list(colors), fill_value=0)

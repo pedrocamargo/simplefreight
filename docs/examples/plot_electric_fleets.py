@@ -75,8 +75,8 @@ pd.DataFrame({"before": before, "made": inside(model.trips), "undone": inside(mo
 
 # %%
 def by_base() -> pd.Series:
-    """The stops in the centre, without those from depots, by where the firm is"""
-    trips = model.trips.query("segment not in ['parcels', 'gig'] and customer_id >= 0")
+    """The stops in the centre of the vehicles of firms, by where the firm is"""
+    trips = model.trips.query("segment not in ['parcels', 'gig', 'meals'] and customer_id >= 0")
     trips = trips[trips.destination_id.isin(centre)]
     inside = trips.tour_id.map(model.tours.set_index("tour_id").base_zone_id).isin(centre)
     return trips.weight.groupby(inside.map({True: "Firms in the centre", False: "Firms elsewhere"})).sum()

@@ -25,12 +25,12 @@ Each target has one setting to move, so that you know what a calibration did:
 | Measure | What it moves |
 | --- | --- |
 | `vehicles` of a class, without those [added](goods.qmd#too-few) | the vehicles that firms have |
-| `vehicle_days`, those that go out | `goes_out` and `parcels`; for goods, the `tours_a_day` of a truck; for gig, the `number` of workers |
-| `stops`: deliveries, or parcels | `receives`, `parcels` or the `number` of gig workers |
+| `vehicle_days`, those that go out | `goes_out` and `parcels`; for goods, the `tours_a_day` of a truck; for gig workers and couriers, their `number` |
+| `stops`: deliveries, parcels or orders | `receives`, `parcels`, the `number` of gig workers, or the `orders` [with their couriers](on_demand.qmd#calibration) |
 | `stops_per_tour` | the `constant` of `go_on`; for services only |
-| `trip_km` | the coefficients of time of the `customers`, `suppliers` or `workers` |
-| `km` | the rates: `goes_out`, `receives`, `parcels` or the `number` of gig workers; with a target of `vehicle_days` for services, or of `stops` for goods, the coefficients of time |
-| `km_share` by period | the start hours |
+| `trip_km` | the coefficients of time of the `customers`, `suppliers`, `workers` of parcels or `pickups` |
+| `km` | the rates: `goes_out`, `receives`, `parcels`, `orders` or the `number` of gig workers; with a target of `vehicle_days` for services, or of `stops` for goods and orders, the coefficients of time |
+| `km_share` by period, but not for on-demand deliveries | the start hours |
 | `stops_share` by band of stops | the shares of `max_stops`, of goods with [rounds of each firm](goods.qmd#rounds) |
 
 Start with `vehicles`, from a register of vehicles by owner or a survey, and then with those that go out. If more would

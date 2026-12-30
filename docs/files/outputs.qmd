@@ -18,7 +18,7 @@ Join any of them to the [firms](firms.qmd) by `firm_id` for results by industry 
 ```python
 firms = pd.read_csv("freight/firms.csv", index_col="firm_id")
 tours = model.tours
-owned = tours[tours.firm_id >= 0]  # without those of parcel depots and gig workers
+owned = tours[tours.firm_id >= 0]  # without those of parcel depots, gig workers and couriers
 owned.groupby(owned.firm_id.map(firms.industry)).km.sum()
 ```
 
@@ -30,12 +30,12 @@ A row per vehicle, those that stay where they are included. Also in `model.vehic
 | --- | --- |
 | `vehicle_id` | from 0; the tours name it |
 | `assignment_class` | its class |
-| `firm_id` | the firm that has it, or −1 for a van of a parcel depot or the car of a gig worker |
-| `household_id`, `person_id` | those of a gig worker, or −1 for the others; `person_id` is −1 without a list of persons |
+| `firm_id` | the firm that has it, or −1 for a van of a parcel depot or the vehicle of a gig worker or courier |
+| `household_id`, `person_id` | those of a gig worker or courier, or −1 for the others; `person_id` is −1 without a list of persons |
 | `carrier` | of a depot, or that a gig worker brings parcels for: the segment of the parcels and the carrier, such as `parcels: depot_post` |
 | `base_zone_id`, `number` | the zone of the firm, depot or home, and which of its vehicles of the class it is, from 1 |
 | `electric` | true or false |
-| `added` | true if the firm has it only because the fleet was [too small](../concepts/goods.qmd#too-few) for the deliveries |
+| `added` | true if it is there only because the firms had [too few](../concepts/goods.qmd#too-few) for the deliveries, or because there were [too few couriers](../concepts/on_demand.qmd#too-few) |
 | `tours`, `stops`, `km`, `hours` | those of its day |
 | `weight` | the vehicles that it stands for |
 
@@ -54,7 +54,7 @@ A row per tour, also in `model.tours`.
 | `out_period`, `out_hour` | of the departure of the first trip |
 | `ret_period`, `ret_hour` | of the departure of the last trip |
 | `start_time`, `end_time` | clock hours, above 24 after midnight |
-| `stops` | the stops of the tour |
+| `stops` | the stops of the tour, without those to pick an order up |
 | `km` | the distance of all its trips |
 | `daily_charge` | what the vehicle paid, in the tour that brought it to a charged zone |
 | `weight` | the tours that it stands for |
@@ -69,7 +69,9 @@ A row per trip, by tour and in order, also in `model.trips`.
 | `tour_id` | of the tours |
 | `segment`, `assignment_class` | those of the tour |
 | `origin_id`, `destination_id` | zones |
-| `customer`, `customer_id` | `firm` or `household`, and its `firm_id` or `household_id`; empty and −1 for the last trip of a tour, and for the first of a gig worker, to the depot |
+| `customer`, `customer_id` | `firm` or `household`, and its `firm_id` or `household_id`; empty and −1 for the last trip of a tour, and for the first of a gig worker, to the depot, or of a courier, to where they wait |
+| `pickup` | true for a trip to pick an order up, whose customer is who sends it |
+| `waited` | for a trip that brings an order on demand, the minutes since it asked for a courier; empty for all others |
 | `period`, `hour` | of the departure |
 | `departure_time` | clock hour, above 24 after midnight |
 | `minutes`, `km` | of the trip |
@@ -77,14 +79,14 @@ A row per trip, by tour and in order, also in `model.trips`.
 
 ## vehicle_undone {#undone}
 
-A row per delivery or parcel that nobody brings, also in `model.undone`. Services have none, as their vehicles find other
+A row per delivery, parcel or order that nobody brings, also in `model.undone`. Services have none, as their vehicles find other
 customers. A run without any writes no file.
 
 | Column | Meaning |
 | --- | --- |
 | `segment` | that of the work |
 | `reason` | see below |
-| `base_zone_id` | the zone of the depot that has the parcel; −1 for a delivery, which has no supplier |
+| `base_zone_id` | the zone of the depot that has the parcel; −1 for a delivery or order, which has no supplier |
 | `zone_id`, `customer`, `customer_id` | where and for whom |
 | `weight` | the stops that it stands for |
 
@@ -92,8 +94,8 @@ customers. A run without any writes no file.
 | --- | --- |
 | `banned` | no vehicle of a supplier near enough, or of the depot, [may go there](../concepts/policies.qmd#bans) |
 | `range` | it is beyond the [range](../concepts/policies.qmd#range) of the electric vehicles that could bring it, and no other may |
-| `vehicles` | no vehicle has time for it, as they are [too few](../concepts/goods.qmd#too-few) |
-| `far` | no supplier, or not the depot, is near enough for a tour within `max_hours` |
+| `vehicles` | no vehicle has time for it, as they are [too few](../concepts/goods.qmd#too-few), or [no courier](../concepts/on_demand.qmd#too-few) can bring it in time |
+| `far` | no supplier, or not the depot, is near enough for a tour within `max_hours`; or nobody who sends orders is near enough for `max_minutes` |
 
 ## Charging {#charging}
 
@@ -114,7 +116,7 @@ With `summary=True`, a row per segment, class and period, also from [`summary`](
 [`totals`](`simplefreight.FreightModel.totals`) gives the whole day by segment or by class: `vehicle_days` (vehicles
 that go out), `tours`, `stops`, `stops_per_tour`, `km`, `trip_km` (mean length of a trip), `hours`, `daily_charges`,
 `undone` (stops that nobody makes, by segment only), `vehicles` (all of them, by class only) and `added` (those of them that
-the firms have because their fleet was too small, by class only).
+are there because the others were too few, by class only).
 
 ## Matrices
 

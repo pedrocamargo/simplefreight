@@ -4,7 +4,8 @@ description: "The parcels that each household and firm gets, the carriers and de
 ---
 
 Parcels start with who gets them. The vans of the carriers follow. People with their own cars can bring part of them:
-these [gig workers](gig.qmd) are a chain of their own, and take their parcels before the vans.
+these [gig workers](gig.qmd) are a chain of their own, and take their parcels before the vans. Parcels that go from door to
+door, without a depot, are [on-demand deliveries](on_demand.qmd).
 
 ```{mermaid}
 flowchart LR

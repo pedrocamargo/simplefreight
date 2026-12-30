@@ -62,6 +62,7 @@ website:
             - concepts/goods.qmd
             - concepts/parcels.qmd
             - concepts/gig.qmd
+            - concepts/on_demand.qmd
             - concepts/policies.qmd
             - concepts/keyed-draws.qmd
         - section: "Using it"
@@ -110,6 +111,8 @@ website:
         - section: "Step by step"
           contents:
             - examples/decisions.ipynb
+            - examples/meals.ipynb
+            - examples/motorcycle_parcels.ipynb
             - examples/keyed_draws.ipynb
         - section: "Lists"
           contents:

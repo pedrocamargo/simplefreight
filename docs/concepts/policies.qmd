@@ -85,6 +85,8 @@ home](services.qmd#driver-home) in a zone where it is banned.
 - **Parcels** have a depot and can't go elsewhere. Those that none of its vans may bring are not delivered.
 - **Gig workers** take first the parcels of zones that are closed to the vans but not to their cars. People [whose car is
   banned at home](gig.qmd#electric) don't work.
+- **Couriers** get only orders between zones where their vehicle may go. Customers of [on-demand
+  deliveries](on_demand.qmd#electric) choose senders outside a zone that is closed to all couriers.
 
 What nobody can do is in [`model.undone`](../files/outputs.qmd#undone), with the customer that waits for it.
 
@@ -124,6 +126,7 @@ share.
 - **Goods deliveries and parcels**: the tours that only electric vehicles may make are planned within it, and so are all
   those of an owner without other vehicles. An electric vehicle gets another tour only if it has the range left. Longer
   tours go to the owner's other vehicles.
+- **On-demand deliveries**: a courier takes only orders after which there is range left to get home.
 
 A tour that no vehicle has the range for is split in two. A stop that is beyond it even alone is not done.
 

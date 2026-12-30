@@ -112,5 +112,5 @@ and so how far from the depot they live. `max_stops` and `max_hours` set the sto
 - **Workers may be too many.** Those who find no parcels stay at home, and the log says how many.
 - **The residents' model doesn't know that a person works here.** That person can also have a tour there at the same time.
 - **The cars are a class of their own**, such as `car`, with a matrix to add to the residents' cars before the assignment.
-- **It is for parcels.** A meal goes from a restaurant to one or two homes, which no segment does.
+- **It is for parcels from a depot.** Meals, and parcels from door to door, are [on-demand deliveries](on_demand.qmd).
 - A worker makes one tour a day, and the time to load at the depot isn't modelled.

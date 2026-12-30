@@ -16,7 +16,8 @@ resources:
 
 A model of simplefreight starts from lists of firms and of households. Each [chain](../concepts/index.html)
 then takes decisions one after another: [services](../concepts/services.html), [goods](../concepts/goods.html),
-[parcels](../concepts/parcels.html) and [gig deliveries](../concepts/gig.html). This page draws them for your model:
+[parcels](../concepts/parcels.html), [gig deliveries](../concepts/gig.html) and [on-demand
+deliveries](../concepts/on_demand.html). This page draws them for your model:
 
 - the lists, and how the firms divide by industry and size;
 - the vehicles that the firms have, by class and fuel;

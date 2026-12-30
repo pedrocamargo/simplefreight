@@ -14,7 +14,7 @@ import pandas as pd
 
 from simplefreight._generation import MEASURES as OF_FIRMS
 from simplefreight._generation import RateFit, fleet
-from simplefreight._settings import Settings, most_stops, read_table
+from simplefreight._settings import RECEIVES, Settings, most_stops, read_table
 
 if TYPE_CHECKING:
     from simplefreight._model import FreightModel
@@ -27,7 +27,8 @@ FIRST_HOURS = 0.003  # weight of the start hours of the settings against 1 of th
 # Stops that hold the weight of a zone to 1, as those of a run are mostly chance where they are few. 10 to 15 came
 # closest to the zone totals on other simulated days in Chicago, with 30 to 60 stops a zone
 FIRST_STOPS = 15
-CHOICE = {"services": "customers", "goods": "suppliers", "gig": "workers"}  # with the coefficient of time of a chain
+# With the coefficient of time of a chain
+CHOICE = {"services": "customers", "goods": "suppliers", "gig": "workers", "on_demand": "pickups"}
 
 logger = logging.getLogger(__name__)
 
@@ -246,9 +247,9 @@ def _rate_fits(table: pd.DataFrame, model: FreightModel, sizes: list[str]) -> li
 def _levers(
     table: pd.DataFrame, settings: Settings, periods: list[str], fits: list[tuple[np.ndarray, RateFit]]
 ) -> tuple[list[list[tuple[str, str]]], list[str]]:
-    """What each target moves: `fleet` or `trucks` of a class, or `rate`, `go_on`, `time`, `hours` or `stops` of a
-    segment; nothing for those of `fits`, which move rates by industry. And the segments of services whose rates have a
-    target"""
+    """What each target moves: `fleet` or `trucks` of a class, or `rate`, `orders`, `workers`, `go_on`, `time`, `hours`
+    or `stops` of a segment; nothing for those of `fits`, which move rates by industry. And the segments of services
+    whose rates have a target"""
     levers, taken = [], {}
     for rows, fit in fits:
         lever = "fleet" if fit.measure == "vehicles" else "rate"
@@ -259,7 +260,13 @@ def _levers(
         name
         for measure, group in zip(of_rates["measure"], of_rates["group"], strict=True)
         for name in _segments_of(settings, group)
-        if settings.segments[name]["chain"] == ("services" if measure == "vehicle_days" else "goods")
+        if settings.segments[name]["chain"] in (("services",) if measure == "vehicle_days" else ("goods", "on_demand"))
+    }
+    staffed = {  # those whose couriers and orders have targets of their own
+        name
+        for group in table.loc[table["measure"] == "vehicle_days", "group"]
+        for name in _segments_of(settings, group)
+        if settings.segments[name]["chain"] == "on_demand"
     }
     for i, (measure, group, target) in enumerate(zip(table["measure"], table["group"], table["target"], strict=True)):
         if i in fitted:
@@ -285,10 +292,16 @@ def _levers(
             section = settings.segments[name]
             if measure == "vehicle_days" and section["chain"] == "goods":
                 moves += [("trucks", of) for of in ([group] if group != name else settings.classes_of(name))]
+            elif measure == "vehicle_days" and name in staffed:
+                moves.append(("workers", name))
+            elif measure == "km_share" and section["chain"] == "on_demand":
+                raise ValueError(f"{where}: couriers of {name} drive when there are orders; change its order_hours")
             elif measure == "stops" and section["chain"] == "services":
                 raise ValueError(f"{where}: {name} makes stops as it goes on; give vehicle_days and stops_per_tour")
             elif measure == "km" and name in counted:
                 moves.append(("time", name))  # with the vehicles or deliveries given, their legs make up the km
+            elif lever is None and name in staffed:
+                moves.append(("orders", name))
             else:
                 moves.append((lever or "rate", name))
         moves = list(dict.fromkeys(moves))
@@ -386,10 +399,14 @@ def _scale_rates(section: dict, factor: float) -> None:
     if section["chain"] == "services":
         _scale(section["goes_out"], factor)
         return
-    if section["chain"] == "gig":
+    if "workers" in section:
         section["workers"]["number"] *= factor
-        return
-    who = section["receives" if section["chain"] == "goods" else "parcels"]
+    if section["chain"] in RECEIVES:
+        _scale_received(section, factor)
+
+
+def _scale_received(section: dict, factor: float) -> None:
+    who = section[RECEIVES[section["chain"]]]
     for name in who.keys() & {"firms", "households"}:
         _scale(who[name], factor)
 
@@ -433,6 +450,10 @@ def _move(lever: str, settings: Settings, name: str, goal: float, value: float, 
         section["tours_a_day"] = max(section["tours_a_day"] * (value / goal) ** min(size, 1.0), 1.0)
     elif lever == "rate":
         _scale_rates(section, (goal / value) ** min(size, 1.0))
+    elif lever == "orders":
+        _scale_received(section, (goal / value) ** min(size, 1.0))
+    elif lever == "workers":
+        section["workers"]["number"] *= (goal / value) ** min(size, 1.0)
     elif lever == "go_on":
         # The stops after the first are close to the odds of going on
         shift = size * math.log((goal - 1) / max(value - 1, 1e-3))

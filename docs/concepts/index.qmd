@@ -20,8 +20,8 @@ totals. The households are those of simpletour or of any population synthesizer.
 
 ## The sequence of decisions {#chains}
 
-Each vehicle, delivery and parcel comes from a decision of a firm or household on those lists. There are four **chains**
-of decisions.
+Each vehicle, delivery, parcel and order comes from a decision of a firm or household on those lists. There are five
+**chains** of decisions.
 
 ### Services and trades
 
@@ -83,6 +83,22 @@ flowchart LR
 
 [Gig deliveries](gig.qmd) has the steps.
 
+### On-demand deliveries
+
+Meals, and parcels from door to door: an order goes at once from who sends it to who gets it. Each courier is like a firm
+with one vehicle here too, and waits for orders instead of loading at a depot.
+
+```{mermaid}
+flowchart LR
+  H[("Households<br/>and firms")] --> A["1. Orders that each<br/>gets today, and<br/>at what time"] --> B["2. Who sends<br/>each: a firm<br/>or household"]
+  B --> C["3. Where couriers<br/>wait for orders"] --> D["4. Who they are,<br/>when they start<br/>and for how long"]
+  P[("Persons and<br/>households")] --> D
+  D --> E["5. Each order in turn:<br/>the courier who<br/>is there first"] --> T["Tours: home, pick-ups<br/>and customers, home"]
+  R[("Restrictions")] --> B & D & E
+```
+
+[On-demand deliveries](on_demand.qmd) has the steps.
+
 ### Restrictions {#restrictions}
 
 They are inputs, as the travel times are, and known before any customer, supplier or route is chosen:
@@ -91,8 +107,8 @@ They are inputs, as the travel times are, and known before any customer, supplie
 - the [range](policies.qmd#range) of the electric vehicles of each class.
 
 A firm can't have a vehicle that is banned in its own zone, and the model [checks that](policies.qmd#own) before it runs. A
-vehicle never gets a customer or a tour that it may not serve. Deliveries and parcels that no vehicle may bring are [not
-done](policies.qmd#bans).
+vehicle never gets a customer or a tour that it may not serve. Deliveries, parcels and orders that no vehicle may bring are
+[not done](policies.qmd#bans).
 
 ### After the chains {#after}
 
@@ -111,11 +127,11 @@ Who decides, and what they decide with, differs along four lines:
 | --- | --- | --- |
 | Firms | **industry**, as many as your list has | how many vehicles of each class; which go out; the deliveries that it gets, and if it is a supplier; its parcels; if it is a customer of services |
 | | **size**, in jobs, **floor area** or any other column | the same, through a [power](firms.qmd#size) of each |
-| Households | any column, such as **people** and **income** | the parcels and deliveries that it gets; how often a service comes |
-| Persons | any column, such as **occupation** and **age** | if they may be gig workers, with the **cars** of the household |
+| Households | any column, such as **people** and **income** | the parcels, deliveries and orders that it gets; how often a service comes |
+| Persons | any column, such as **occupation** and **age** | if they may be gig workers or couriers, with the **cars** of the household |
 | Vehicles | **class**, such as `lcv` and `rigid` | travel times, bans and charges, the matrix of its trips, range and charging |
 | | **fuel**, electric or not | where it may stop and how far it goes |
-| Work | **segment**, such as trades, care and deliveries | the chain, start hours, time at a stop, how customers, suppliers or gig workers are chosen, the stops of a tour, the length of the day |
+| Work | **segment**, such as trades, care and deliveries | the chain, start hours, time at a stop, how customers, suppliers, senders or workers are chosen, the stops of a tour, the length of the day |
 
 A **segment** is a kind of work: a chain with values of its own. Make as many as your data supports: trades and health
 care are both services, and supermarket trucks and furniture vans both deliver goods. A segment uses one vehicle class, or

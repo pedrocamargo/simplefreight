@@ -19,7 +19,7 @@ names it, so a misspelt key never passes unseen.
 | --- | --- | --- |
 | `firms` | the [list of firms](firms.qmd), a `.csv` or `.parquet` file | required |
 | `households` | the [list of households](households.qmd), a `.csv` or `.parquet` file | none |
-| `persons` | the [list of their persons](households.qmd#persons), a `.csv` or `.parquet` file, for gig workers | none |
+| `persons` | the [list of their persons](households.qmd#persons), a `.csv` or `.parquet` file, for gig workers and couriers | none |
 | `zones` | the [zones](zones.qmd): a `.csv` or `.parquet` file, or `{database: <SQLite file>, table: <name>}` | required |
 | `periods` | the name of each period and its start and end hours, such as `am: [7, 9]` | required |
 | `classes` | the [vehicle classes](#classes), by name | required |
@@ -77,7 +77,7 @@ section("classes", "lcv")
 | `range` | how far an electric vehicle goes in a day, in km; no limit by default | no |
 | `kwh_per_km`, `charger_kw` | for [charging](../concepts/policies.qmd#charging): the energy for a km, and the power of the charger | no, but both or none |
 
-A class for the vans of parcel depots or the cars of gig workers alone may be empty: `van: {}`.
+A class for the vans of parcel depots, or the vehicles of gig workers and couriers, alone may be empty: `van: {}`.
 
 ## Segments {#segments}
 
@@ -85,7 +85,7 @@ A segment may not have the name of a class. These keys are in all of them:
 
 | Key | Meaning |
 | --- | --- |
-| `chain` | `services`, `goods`, `parcels` or `gig` |
+| `chain` | `services`, `goods`, `parcels`, `gig` or `on_demand` |
 | `class`, or `vehicles` for goods | the vehicle class, one of `classes`; goods take a list of them |
 | `start_hours` | shares of the tours by clock hour of the start, 0 to 23; they are scaled to add up to 1 |
 | `stop_minutes` | how long each stop takes |
@@ -151,6 +151,26 @@ section("segments", "gig")
 | `workers` | `number`, how many work a day; `time`, the coefficient per free-flow minute between home and the depot; and, optionally, `where`, [who may work](../concepts/gig.qmd#workers): by column of the persons or households, a value, a list of values, or `{min: ..., max: ...}` with one or both |
 | `max_stops`, `max_hours` | of the tour of a worker, from leaving home, at one of the `start_hours`, to being back |
 | `electric`, optional | the share of the cars that is electric, or a column of the households with it; by default that of the class |
+
+### On-demand deliveries {#on-demand}
+
+```{python}
+#| output: asis
+section("segments", "meals")
+```
+
+| Key | Meaning |
+| --- | --- |
+| `orders` | the orders a day of each [household and firm](../concepts/on_demand.qmd#orders) that gets them: `households`, by column, with `constant` for all; and `firms`, by industry, with `jobs_power` and `powers` for [their size](#powers) |
+| `order_hours` | the shares of the orders by the clock hour, 0 to 23, in which they ask for a courier |
+| `pickups` | [who sends them](../concepts/on_demand.qmd#pickups): weights of `firms` and `households`, given as in `orders`; and `time`, the coefficient per minute from there to the customer |
+| `pickup_minutes` | how long it takes to pick up what one sender has |
+| `max_minutes` | the most minutes from when an order asks for a courier to the door |
+| `max_orders` | the most orders of one sender that a courier takes [together](../concepts/on_demand.qmd#dispatch) |
+| `workers` | the [couriers](../concepts/on_demand.qmd#couriers), as for [gig deliveries](#gig): their `number`; `time`, per free-flow minute between home and where they wait; and, optionally, `where` |
+| `start_hours` | when couriers leave home |
+| `shift_hours` | the shares of the couriers by how many hours they take orders, from leaving home, 24 at most |
+| `electric`, optional | the share of their vehicles that is electric, or a column of the households with it; by default that of the class |
 
 ### Customers of services {#customers}
 

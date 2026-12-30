@@ -3,14 +3,14 @@
 Simple tour-based microsimulation of urban commercial vehicles. It starts from a list of the city's firms and one of its
 households, and simulates the decisions of each of them on a weekday, down to the stops of every vehicle:
 
-| | Services and trades | Goods deliveries | Parcels | Gig deliveries |
-| --- | --- | --- | --- | --- |
-| **Who decides** | each firm | each firm and household that gets goods, and their suppliers | each household and firm | people with a car of their own |
-| **1** | the vehicles that it owns, by type | the deliveries that it gets today | the parcels that it gets today | who works today, and for which depot |
-| **2** | which are electric | the supplier of each: a firm with a vehicle that may go there | the carrier, and the depot that serves it | when each leaves home |
-| **3** | which go out, when and from where | the type of truck | the depot's vans, and which are electric | which of the depot's parcels each takes, before the vans |
-| **4** | the next customer: a firm or household | the supplier's tours that join them | tours that join them, and when they start | |
-| **5** | another stop, or the end of the day | how many of its trucks go out, and when | | |
+| | Services and trades | Goods deliveries | Parcels | Gig deliveries | On-demand deliveries |
+| --- | --- | --- | --- | --- | --- |
+| **Who decides** | each firm | each firm and household that gets goods, and their suppliers | each household and firm | people with a car of their own | each household and firm, and people with a vehicle of their own |
+| **1** | the vehicles that it owns, by type | the deliveries that it gets today | the parcels that it gets today | who works today, and for which depot | the orders that it gets today, such as meals, and when |
+| **2** | which are electric | the supplier of each: a firm with a vehicle that may go there | the carrier, and the depot that serves it | when each leaves home | who sends each: a restaurant, a shop, another household |
+| **3** | which go out, when and from where | the type of truck | the depot's vans, and which are electric | which of the depot's parcels each takes, before the vans | who the couriers are, and their hours |
+| **4** | the next customer: a firm or household | the supplier's tours that join them | tours that join them, and when they start | | which courier brings each order at once, from door to door |
+| **5** | another stop, or the end of the day | how many of its trucks go out, and when | | | |
 
 - **Segments**: firms by [industry and size](https://pedrocamargo.github.io/simplefreight/concepts/firms.html), households
   by people, income or what else you have, vehicles by type and fuel, and each chain by as many segments as you need.

@@ -307,7 +307,7 @@ def test_the_power_of_floor_area_is_recovered(make_model, reopen):
         (("vehicle_days", "trades", "construction", 5), "depend on the industry alone"),
         (("vehicle_days", "deliveries", "retail", None), "a segment of services"),
         (("vehicles", "lcv", "farming", None), "no firm is of industry"),
-        (("stops", "lcv", "retail", None), "a segment of goods or parcels"),
+        (("stops", "lcv", "retail", None), "a segment of goods, parcels or orders"),
     ],
 )
 def test_targets_by_industry_that_no_rate_has_are_refused(model, row, message):

@@ -27,7 +27,7 @@ import psutil
 import yaml
 
 sys.path.append(str(Path(__file__).parents[1] / "tests"))
-from region import CLASSES, GIG, PARCELS, SEGMENTS, set_skims, write_region
+from region import CLASSES, GIG, ON_DEMAND, PARCELS, SEGMENTS, set_skims, write_region
 
 from simplefreight import FreightModel
 
@@ -145,8 +145,10 @@ def main() -> None:
     for zones, firms in dict.fromkeys(grid["size"] + grid["firms"]):
         with tempfile.TemporaryDirectory() as folder:
             workers = {"number": firms // 125, "time": -0.1}  # they bring a fifth of the parcels
-            segments = SEGMENTS | {"parcels": PARCELS, "gig": GIG | {"workers": workers}}
-            write_region(Path(folder), zones, firms // zones, segments=segments, classes=CLASSES | {"car": {}})
+            meals = ON_DEMAND | {"workers": {"number": firms // 8, "time": -0.1}}
+            segments = SEGMENTS | {"parcels": PARCELS, "gig": GIG | {"workers": workers}, "meals": meals}
+            classes = CLASSES | {"car": {}, "moto": {}}
+            write_region(Path(folder), zones, firms // zones, segments=segments, classes=classes)
             for threads in [ALL, *(counts if (zones, firms) == grid["threads"] else [])]:
                 cases.append({"zones": zones, "firms": firms} | case(Path(folder), threads, 0 if args.smoke else 120))
     args.output.parent.mkdir(exist_ok=True)

@@ -19,20 +19,25 @@ import yaml
 FLEET = ("vehicles", "jobs_power", "powers", "even", "electric")
 CLASS = (*FLEET, "max_growth", "tours_a_day", "max_hours", "range", "kwh_per_km", "charger_kw")
 EVERY = ("chain", "start_hours", "stop_minutes")
+ORDERS = ("orders", "order_hours", "pickups", "pickup_minutes", "max_minutes", "max_orders")
 REQUIRED = {  # keys of a segment by chain
     "services": (*EVERY, "class", "goes_out", "customers", "go_on"),
     "goods": (*EVERY, "vehicles", "receives", "suppliers", "max_stops", "max_hours"),
     "parcels": (*EVERY, "class", "parcels", "carriers", "max_stops", "max_hours"),
     "gig": (*EVERY, "class", "works_for", "workers", "max_stops", "max_hours"),
+    "on_demand": (*EVERY, "class", *ORDERS, "workers", "shift_hours"),
 }
 OPTIONAL = {
     "services": ("driver_home", "max_hours"),
     "goods": ("stop_hours",),
     "parcels": ("electric",),
     "gig": ("carriers", "depots", "zones", "electric"),
+    "on_demand": ("electric",),
 }
-SOURCES = ("firms", "jobs_power", "powers", "households")  # keys of `customers`, `receives` and `parcels`
-NOT_OF_FIRMS = ("parcels", "gig")  # the chains whose vehicles are those of depots and workers
+SOURCES = ("firms", "jobs_power", "powers", "households")  # keys of `customers`, `pickups` and those of RECEIVES
+RECEIVES = {"goods": "receives", "parcels": "parcels", "on_demand": "orders"}  # what customers get, by chain
+OF_WORKERS = ("gig", "on_demand")  # the chains whose vehicles are those of people, one each
+NOT_OF_FIRMS = ("parcels", *OF_WORKERS)
 MAX_HOURS = 24.0  # of the day of a vehicle and of a tour of services, unless the settings say less
 MAX_CLASSES = 4  # of a segment of goods
 FUELS = ("combustion", "electric")
@@ -227,7 +232,7 @@ class Persons:
 
 @dataclass
 class Candidates:
-    """Those who can be gig workers of a segment: persons, or households without a list of persons"""
+    """Those who can be workers of a segment: persons, or households without a list of persons"""
 
     households: Households
     household: np.ndarray  # the row of that of each
@@ -301,7 +306,7 @@ class Inputs:
         return self.households.weights(weights, where)
 
     def sources(self, section: dict, where: str) -> list[tuple[_List, np.ndarray]]:
-        """The lists that a section `customers`, `receives` or `parcels` names, with its weight for each member"""
+        """The lists that a section such as `customers` names, with its weight for each member"""
         found: list[tuple[_List, np.ndarray]] = []
         if "firms" in section:
             found.append((self.firms, self.firms.weights(section, "firms", where)))
@@ -312,7 +317,7 @@ class Inputs:
         return found
 
     def candidates(self, name: str, section: dict) -> Candidates:
-        """Those who can be gig workers of a segment, as they meet its `where`"""
+        """Those who can be workers of a segment, as they meet its `where`"""
         where, households, persons = f"segments.{name}.workers", self.households, self.persons
         if households is None:
             raise ValueError(f"{where}: the settings name no households")
@@ -361,13 +366,16 @@ class Inputs:
         for name, section in settings.segments.items():
             where = f"segments.{name}"
             if section["chain"] in NOT_OF_FIRMS:
-                for column in section["carriers"]:
+                for column in section.get("carriers", ()):
                     self.zones.check(column, f"{where}.carriers")
                 electric = section.get("electric", settings.classes[section["class"]]["electric"])
-                if section["chain"] == "gig":
+                if section["chain"] in OF_WORKERS:
                     self.candidates(name, section)
                     if isinstance(electric, str) and self.households is not None:
                         _shares(self.households.column(electric, f"{where}.electric"), f"{where}.electric")
+                    if section["chain"] == "on_demand":
+                        self.sources(section["orders"], f"{where}.orders")
+                        self.sources(section["pickups"], f"{where}.pickups")
                     if "zones" in section:
                         self.zones.among(section["zones"], f"{where}.zones")
                     if "depots" in section:
@@ -570,11 +578,16 @@ def _check_segment(section: dict, where: str, classes: dict[str, dict]) -> None:
     for name in names:
         if chain not in NOT_OF_FIRMS and "vehicles" not in classes[name]:
             raise ValueError(f"classes.{name}: missing key 'vehicles', those of the firms, for {where}")
-    section["start_hours"] = _shares_of(section["start_hours"], f"{where}.start_hours", set(range(24)), "clock hour")
-    section["stop_minutes"] = _number(section["stop_minutes"], f"{where}.stop_minutes")
-    if section["stop_minutes"] == 0:
-        raise ValueError(f"{where}.stop_minutes: expected a number above 0")
-    section["max_hours"] = _number(section.get("max_hours", MAX_HOURS), f"{where}.max_hours")
+    for key in ("start_hours", "order_hours"):
+        if key in section:
+            section[key] = _shares_of(section[key], f"{where}.{key}", set(range(24)), "clock hour")
+    for key in ("stop_minutes", "max_minutes"):
+        if key in section:
+            section[key] = _number(section[key], f"{where}.{key}")
+            if section[key] == 0:
+                raise ValueError(f"{where}.{key}: expected a number above 0")
+    if "max_hours" in (*REQUIRED[chain], *OPTIONAL[chain]):
+        section["max_hours"] = _number(section.get("max_hours", MAX_HOURS), f"{where}.max_hours")
     if chain == "goods" and isinstance(section["max_stops"], dict) and set(section["max_stops"]) & set(names):
         if set(section["max_stops"]) != set(names):
             raise ValueError(f"{where}.max_stops: expected one for each of {', '.join(names)}")
@@ -595,7 +608,7 @@ def _check_segment(section: dict, where: str, classes: dict[str, dict]) -> None:
         _powers(suppliers, f"{where}.suppliers")
         suppliers["vehicles_power"] = _number(suppliers["vehicles_power"], f"{where}.suppliers.vehicles_power")
         suppliers["time"] = _number(suppliers["time"], f"{where}.suppliers.time", -math.inf)
-    elif chain == "gig":
+    elif chain in OF_WORKERS:
         workers = _keys(section["workers"], f"{where}.workers", ("number", "time"), ("where",))
         workers["number"] = _number(workers["number"], f"{where}.workers.number")
         workers["time"] = _number(workers["time"], f"{where}.workers.time", -math.inf)
@@ -603,6 +616,8 @@ def _check_segment(section: dict, where: str, classes: dict[str, dict]) -> None:
             _keys(workers["where"], f"{where}.workers.where")
         if "electric" in section:
             section["electric"] = _electric(section["electric"], f"{where}.electric")
+        if chain == "on_demand":
+            _check_orders(section, where)
     elif chain == "parcels":
         parcels = _keys(section["parcels"], f"{where}.parcels", (), SOURCES)
         _check_sources(parcels, f"{where}.parcels")
@@ -622,6 +637,22 @@ def _check_segment(section: dict, where: str, classes: dict[str, dict]) -> None:
             home["time"] = _number(home["time"], f"{where}.driver_home.time", -math.inf)
             for key in ("start", "end"):
                 home[key] = _number(home[key], f"{where}.driver_home.{key}")
+
+
+def _check_orders(section: dict, where: str) -> None:
+    orders = _keys(section["orders"], f"{where}.orders", (), SOURCES)
+    pickups = _keys(section["pickups"], f"{where}.pickups", ("time",), SOURCES)
+    _check_sources(orders, f"{where}.orders")
+    _check_sources(pickups, f"{where}.pickups")
+    pickups["time"] = _number(pickups["time"], f"{where}.pickups.time", -math.inf)
+    section["shift_hours"] = _shares_of(section["shift_hours"], f"{where}.shift_hours", None, "hours")
+    for hours in section["shift_hours"]:
+        if _number(hours, f"{where}.shift_hours") > MAX_HOURS or hours == 0:
+            raise ValueError(f"{where}.shift_hours: expected hours above 0 and up to {MAX_HOURS:g}, got {hours!r}")
+    section["pickup_minutes"] = _number(section["pickup_minutes"], f"{where}.pickup_minutes")
+    if section["pickup_minutes"] >= section["max_minutes"]:
+        raise ValueError(f"{where}.pickup_minutes: expected less than max_minutes")
+    section["max_orders"] = _number(section["max_orders"], f"{where}.max_orders", 1, int)
 
 
 def _check_employer(section: dict, where: str, segments: dict[str, dict]) -> None:

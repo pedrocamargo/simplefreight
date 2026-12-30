@@ -15,8 +15,8 @@ table of zones, in Parquet, CSV or the project's database. These pages give the 
 | --- | --- | --- |
 | [`settings.yml`](settings.qmd) | periods, vehicle classes, segments, [bans and charges](settings.qmd#bans), and where the rest is | yes |
 | [Firms](firms.qmd) | a row for each firm: zone, industry, jobs | yes |
-| [Households](households.qmd) | a row for each household: zone, people, income or what else you use | where parcels, customers, drivers' homes or gig workers are of households |
-| [Persons](households.qmd#persons) | a row for each person: household, occupation, age or what else you use | for gig workers with conditions on persons |
+| [Households](households.qmd) | a row for each household: zone, people, income or what else you use | where parcels, orders, customers, drivers' homes, gig workers or couriers are of households |
+| [Persons](households.qmd#persons) | a row for each person: household, occupation, age or what else you use | for gig workers and couriers with conditions on persons |
 | [Zones](zones.qmd) | the zones, and the parcel depots that serve them | yes |
 | [Skims](skims.qmd) | times and distances between zones, by period; given in Python, not in a file | yes |
 | [Calibration targets](calibration-targets.qmd) | totals to meet | to calibrate |

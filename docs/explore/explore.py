@@ -17,6 +17,7 @@ import yaml
 from simplefreight._settings import (
     MAX_HOURS,
     NOT_OF_FIRMS,
+    OF_WORKERS,
     Inputs,
     Settings,
     most_stops,
@@ -30,11 +31,29 @@ CHAINS = {  # in the diagram's order
     "goods": "Goods chain",
     "parcels": "Parcels chain",
     "gig": "Gig chain",
+    "on_demand": "On-demand chain",
 }
-RATES = {"services": "goes_out", "goods": "receives", "parcels": "parcels", "gig": "works_for"}
-WHO = {"services": "customers", "goods": "receives", "parcels": "parcels"}  # who a segment goes to
-CHOICE = {"services": "customers", "goods": "suppliers", "gig": "workers"}  # whose coefficient of time a segment has
-UNITS = {"services": "vehicles go out", "goods": "deliveries", "parcels": "parcels", "gig": "workers"}
+RATES = {
+    "services": "goes_out",
+    "goods": "receives",
+    "parcels": "parcels",
+    "gig": "works_for",
+    "on_demand": "orders",
+}
+WHO = {"services": "customers", "goods": "receives", "parcels": "parcels", "on_demand": "orders"}  # who it goes to
+CHOICE = {  # whose coefficient of time a segment has
+    "services": "customers",
+    "goods": "suppliers",
+    "gig": "workers",
+    "on_demand": "pickups",
+}
+UNITS = {
+    "services": "vehicles go out",
+    "goods": "deliveries",
+    "parcels": "parcels",
+    "gig": "workers",
+    "on_demand": "orders",
+}
 SIZES = ["under 1 job", "1–4 jobs", "5–9 jobs", "10–19 jobs", "20–49 jobs", "50–99 jobs", "100+ jobs"]
 EDGES = [1, 5, 10, 20, 50, 100]  # where each of SIZES but the first starts
 LATE = 12  # hours after which most vehicles should have finished
@@ -73,7 +92,7 @@ def open_model(settings_path: str) -> str:
         carried = {
             name: _by_carrier(name, settings, inputs, fleets)
             for name, section in settings.segments.items()
-            if section["chain"] in NOT_OF_FIRMS
+            if "carriers" in section
         }
     except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as error:
         return json.dumps({"error": f"{path.name}: {error}".replace("/model/", "")})
@@ -86,7 +105,7 @@ def open_model(settings_path: str) -> str:
     groups["Vehicle classes"] = list(classes.values())
     for chain in CHAINS:
         if nodes := [segments[name] for name, section in settings.segments.items() if section["chain"] == chain]:
-            groups[f"Segments of {chain}"] = nodes
+            groups[f"Segments of {chain.replace('_', ' ')}"] = nodes
     tables = {
         "settings": _settings_tables(settings),
         "firms": _firm_tables(inputs),
@@ -151,8 +170,8 @@ def _supplies(name: str, settings: Settings, inputs: Inputs, fleets: dict) -> np
 
 
 def _made(name: str, settings: Settings, inputs: Inputs, fleets: dict) -> np.ndarray:
-    """float64, a day of a segment: by firm, its vehicles that go out; by zone, the deliveries or parcels it gets, or
-    those that gig workers may bring"""
+    """float64, a day of a segment: by firm, its vehicles that go out; by zone, the deliveries, parcels or orders
+    it gets, or those that gig workers may bring"""
     section = settings.segments[name]
     if section["chain"] == "services":
         rates = inputs.firms.levels(section["goes_out"], f"segments.{name}")
@@ -247,7 +266,7 @@ def _person_tables(settings: Settings, inputs: Inputs) -> list[dict]:
         return []
     rows = [_row("persons", len(inputs.persons.ids))]
     for name, section in settings.segments.items():
-        if section["chain"] == "gig":
+        if section["chain"] in OF_WORKERS:
             rows.append(_row(f"may work in {name}", len(inputs.candidates(name, section).ids)))
     return [_table("Persons", ["value"], rows)]
 
@@ -424,11 +443,15 @@ def _supplier_table(name: str, settings: Settings, inputs: Inputs, fleets: dict)
 def _coefficients(name: str, settings: Settings) -> list[dict]:
     section = settings.segments[name]
     chain, rows = section["chain"], []
-    if part := CHOICE.get(chain):
+    for part in (CHOICE.get(chain), "workers" if chain == "on_demand" else None):
         rows += [
-            _row(f"{part}.{key}", section[part][key], _reading(key, section[part][key], part[:-1]))
+            _row(
+                f"{part}.{key}",
+                section[part][key],
+                _reading(key, section[part][key], "sender" if part == "pickups" else part[:-1]),
+            )
             for key in ("time", "time_to_end", "charge")
-            if key in section[part]
+            if part and key in section[part]
         ]
     if chain == "goods":
         text = "the power of the vehicles that a supplier has for a delivery"
@@ -439,6 +462,8 @@ def _coefficients(name: str, settings: Settings) -> list[dict]:
     sources = section.get(part, {})
     if "firms" in sources:
         rows += _power_rows(sources, f"{part}.")
+    if "firms" in section.get("pickups", {}):
+        rows += _power_rows(section["pickups"], "pickups.")
     if "weight" in sources:
         rows.append(_row(f"{part}.weight", sources["weight"], "a zone column that multiplies their weight"))
     rows += [
@@ -447,13 +472,18 @@ def _coefficients(name: str, settings: Settings) -> list[dict]:
     ]
     if chain in NOT_OF_FIRMS:
         electric = section.get("electric", settings.classes[section["class"]]["electric"])
-        whose, text = "of each household's car" if chain == "gig" else "at each depot", "the share that is electric"
+        whose, text = "of each household's" if chain in OF_WORKERS else "at each depot", "the share that is electric"
         rows.append(
             _row("electric", electric, f"a column with the share {whose}" if isinstance(electric, str) else text)
         )
     hours = "since the start, for another stop" if chain == "services" else "of a tour, driving and stops"
     limits = {"stop_minutes": "of each stop, in minutes", "max_stops": "of a tour", "max_hours": hours}
     limits["stop_hours"] = "of a tour, at its stops: in long rounds each takes less"
+    limits |= {
+        "pickup_minutes": "to pick orders up",
+        "max_minutes": "from when an order asks for a courier to the door",
+        "max_orders": "of one sender that a courier takes together",
+    }
     if chain == "goods":
         most = most_stops(section, section["vehicles"][0])
         if isinstance(most, dict):
@@ -524,6 +554,19 @@ def _segment_tables(
             _row(label, parcels, _share(parcels, made.sum())) for parcels, label in sorted(busiest, reverse=True)[:5]
         ]
         tables.append(_table("Depots with most parcels", ["parcels", "share"], rows))
+    elif chain == "on_demand":
+        columns, senders_of = ["in the list", "orders a day", "share"], section["pickups"]
+        senders = np.zeros(len(zones))
+        for rows, weight in inputs.sources(senders_of, f"segments.{name}.pickups"):
+            senders += np.bincount(rows.zone, weight, len(zones))
+        tables = [
+            _sources_table("Orders a day: who gets them", ["orders each", *columns], section["orders"], inputs),
+            _sources_table("Who sends them", ["weight", columns[0], "part of the whole", "share"], senders_of, inputs),
+            *_worker_tables(name, section, inputs),
+            coefficients,
+            _largest("Zones with most orders", "orders", zones.ids, made),
+            _largest("Zones with most weight of senders", "weight", zones.ids, senders),
+        ]
     elif chain == "goods":
         columns = ["deliveries each", "in the list", "deliveries a day", "share"]
         weight = np.bincount(inputs.firms.zone, _supplies(name, settings, inputs, fleets), len(zones))
@@ -555,7 +598,7 @@ def _segment_tables(
 
 
 def _worker_tables(name: str, section: dict, inputs: Inputs) -> list[dict]:
-    """How many gig workers there are, and who may be one"""
+    """How many gig workers or couriers there are, and who may be one"""
     people, workers = inputs.candidates(name, section), section["workers"]
     rows = [
         _row("number", workers["number"], "work today"),
@@ -613,12 +656,16 @@ def _columns(settings: Settings, inputs: Inputs, ids: dict[str, str]) -> dict[st
             use("households", column, name, f"{part}.households")
         if "weight" in sources:
             use("zones", sources["weight"], name, "customers.weight")
+        if senders := section.get("pickups", {}):
+            use_powers(name, senders if "firms" in senders else {}, "pickups.")
+            for column in senders.get("households", {}):
+                use("households", column, name, "pickups.households")
         if section["chain"] in NOT_OF_FIRMS:
-            for column in section["carriers"]:
+            for column in section.get("carriers", ()):
                 use("zones", column, name, "carriers")
             electric = section.get("electric", settings.classes[section["class"]]["electric"])
             if isinstance(electric, str):
-                use("households" if section["chain"] == "gig" else "zones", electric, name, "electric")
+                use("households" if section["chain"] in OF_WORKERS else "zones", electric, name, "electric")
             for key in ("zones", "depots"):
                 if isinstance(section.get(key), str):
                     use("zones", section[key], name, key)
@@ -677,8 +724,12 @@ def _segment(
         made = made.sum() * weight / max(weight.sum(), 1e-9)
     charge = inputs.rules.charge[list(settings.classes).index(classes[0])]
     choice = section.get(CHOICE.get(chain), {})
-    keep = ("chain", "stop_minutes", "stop_hours", "max_hours", "go_on")
-    most = None if chain == "services" else most_stops(section, classes[0])
+    keep = ("chain", "stop_minutes", "stop_hours", "max_hours", "go_on", "pickup_minutes", "max_minutes")
+    most = None if chain in ("services", "on_demand") else most_stops(section, classes[0])
+    by_hour = {}
+    if chain == "on_demand":
+        shares = np.array([section["order_hours"].get(hour, 0.0) for hour in range(24)])
+        by_hour = {"orders": (made.sum() * shares / shares.sum()).tolist(), "at_work": _at_work(section).tolist()}
     return {key: section[key] for key in keep if key in section} | {
         "class": ", ".join(classes),
         **({} if most is None or isinstance(most, dict) else {"max_stops": most}),
@@ -687,7 +738,20 @@ def _segment(
         "choice": {key: choice[key] for key in ("time", "time_to_end", "charge") if key in choice},
         "largest": float(made.max()),  # stops of a firm or of a depot
         "daily_charge": float(charge.max()),
+        **by_hour,
     }
+
+
+def _at_work(section: dict) -> np.ndarray:
+    """float64[24], the couriers who take orders in each clock hour, on average"""
+    found, hours = np.zeros(48), np.arange(48)
+    for first, start_share in section["start_hours"].items():
+        for length, share in section["shift_hours"].items():
+            for start in first + (np.arange(10) + 0.5) / 10:
+                there = np.minimum(start + length, hours + 1) - np.maximum(start, hours)
+                found += start_share * share * np.maximum(there, 0) / 10
+    found *= section["workers"]["number"] / sum(section["start_hours"].values()) / sum(section["shift_hours"].values())
+    return found[:24] + found[24:]
 
 
 # Warnings -------------------------------------------------------------------------------------------------------------
@@ -710,6 +774,8 @@ def _warnings(settings: Settings, inputs: Inputs, fleets: dict, made: dict, ids:
         choice = CHOICE.get(chain, "customers")
         signs = [(choice, section.get(choice, {}), key) for key in ("time", "time_to_end", "charge")]
         signs += [("go_on", section.get("go_on", {}), "hours"), ("driver_home", home, "time")]
+        if chain == "on_demand":
+            signs.append(("workers", section["workers"], "time"))
         for part, values, key in signs:
             if values.get(key, -1) > 0:
                 more = (
@@ -748,6 +814,12 @@ def _warnings(settings: Settings, inputs: Inputs, fleets: dict, made: dict, ids:
         if chain == "gig" and (number := section["workers"]["number"]) * section["max_stops"] > total:
             text = f"with max_stops each, they could bring more than the {total:,.0f} parcels that there are for them"
             warn(name, "workers.number", number, text)
+        if chain == "on_demand":
+            hours = {hour for hour, share in section["order_hours"].items() if share}
+            if alone := sorted(hours & set(np.flatnonzero(_at_work(section) == 0).tolist())):
+                text = f"orders at {', '.join(f'{hour}:00' for hour in alone)}, when no courier may be out"
+                warn(name, "order_hours", alone[0], text)
+            continue
         for key in ("start", "end"):
             if home.get(key, 0) > 1:
                 warn(name, f"driver_home.{key}", home[key], "a share above 1")
@@ -782,9 +854,7 @@ def _diagram(settings: Settings, inputs: Inputs, fleets: dict, made: dict, ids: 
     def box(name: str, title: str, direction: str, nodes: list[str]) -> list[str]:
         return [f'  subgraph {name}["{title}"]', f"    direction {direction}", *nodes, "  end"]
 
-    carriers = dict.fromkeys(
-        column for part in settings.segments.values() if part["chain"] in NOT_OF_FIRMS for column in part["carriers"]
-    )
+    carriers = dict.fromkeys(column for part in settings.segments.values() for column in part.get("carriers", ()))
     size = [f"{len(firms):,} in {len(firms.industries)} industries", f"{firms.jobs.sum():,.0f} jobs"]
     count = ["none"] if households is None else [f"{len(households):,}"]
     used = dict.fromkeys(
@@ -864,6 +934,13 @@ def _diagram(settings: Settings, inputs: Inputs, fleets: dict, made: dict, ids: 
                 ("Each parcel:", "its carrier, and", "the depot of its zone"),
                 ("Each depot:", "its vans, by fuel"),
                 ("Each depot:", "tours that its vans", "may make, and when"),
+            ]
+        elif chain == "on_demand":
+            steps = [
+                (f"Each {' and '.join(reversed(who))}:", "its orders, and when"),
+                ("Each order:", "who sends it"),
+                ("Each courier:", "who they are, when they", "start, and for how long"),
+                ("Each order, in turn:", "the courier who is", "there first"),
             ]
         else:
             steps = [
