@@ -384,8 +384,10 @@ classified counts:
 
 ## Known limitations and engine boundary {#limitations}
 
-- **On-demand deliveries have a chain of their own.** Meals, and parcels that go at once from door to door without a
-  depot, aren't in the three patterns here: see [on-demand deliveries](../concepts/on_demand.qmd).
+- **On-demand deliveries aren't in the settings above.** Meals, and parcels that go at once from door to door without a
+  depot, are a demand of their own ([`chain: on_demand`](../concepts/on_demand.qmd)), which `gig` workers bring. The
+  riders of the third pattern can do both, for example with `works_for: [meals, parcels_van]`: orders go first, and
+  parcels fill the time in between ([gig deliveries](../concepts/gig.qmd)).
 - **One tour per worker-day.** Each `gig_moto` worker performs a single `home → depot → stops → home` tour and does not
   return to the depot for a second wave.
 - **One worker per household.** Across all `gig` segments combined, a household can supply at most one worker.
