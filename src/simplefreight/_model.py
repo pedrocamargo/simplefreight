@@ -461,12 +461,14 @@ class FreightModel:
               and `trip_km`.
             - `stops_share`, with a column `stops`, the fewest stops of each band from 1 on, changes the shares of
               `max_stops`, of goods whose firms have rounds of their own: the part of the tours with the stops of the
-              band. Rounds too long for a day are out of reach; the nearest iteration is then kept.
+              band. Rounds too long for a day are out of reach.
 
             `vehicles`, `vehicle_days` of services and `stops` may be of one `industry`, or `stops` of the `households`,
             and then move its rate alone. `vehicles` and `stops` may also be of a band of size: a column of the firms,
             such as `jobs`, with the smallest of the band. These move its power, that of the industry or of all.
         max_iterations : int
+            If targets are still missed after these, the iteration that is nearest to all of them together is kept, and
+            a warning names those that it misses.
         tolerance : float
             The largest relative error allowed or, of `km_share`, difference from the nearest share within reach; of
             `stops_share`, difference from the target; of `zone_stops`, the share of a segment's stops that another

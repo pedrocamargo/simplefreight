@@ -49,8 +49,9 @@ A target is for a segment or for a class. That of a class scales all its segment
 the same setting of a segment are an error. [Calibration targets](../files/calibration-targets.qmd) gives the format.
 
 Some targets are out of reach. A small city can't have long trips, tours that last eight hours can't put all their
-km in one period, and long rounds may not fit in `max_hours`. The model then stops at the nearest it can get, and says
-so.
+km in one period, and long rounds may not fit in `max_hours`. The calibration then keeps the iteration that is nearest to
+all targets together, so that the others are still met, and a warning names those that it misses. Remove a target that
+stays out of reach, as its setting would otherwise go to an extreme for nothing.
 
 ## By industry and size {#industries}
 

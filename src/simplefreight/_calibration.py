@@ -61,7 +61,7 @@ def calibrate(
     bands = [rows.index[rows["stops"].argsort()] for _, rows in table[of_stops].groupby("group")]
     profiles = [rows.index[rows["period"].map(periods.index).argsort()] for _, rows in table[of_km].groupby("group")]
     first_hours = {name: dict(of["start_hours"]) for name, of in settings.segments.items() if "start_hours" in of}
-    history, largest_of, kept = [], [], None
+    history, kept, least = [], None, np.inf
     part, off = np.ones(len(fits)), np.full(len(fits), np.inf)  # of the change that each fit finds, and its error
     # Of the steps: a step that overshot its target is halved. Without it, planned tours swing around a target of
     # vehicle-days, as the last stop that fills the tours of a depot calls for one more
@@ -90,25 +90,29 @@ def calibrate(
         moved, weights = _weigh_zones(model) if zone_stops else (0.0, {})
         largest = max([*error, moved])
         logger.info("calibration iteration %d: largest error %.4f", len(history) - 1, largest)
-        largest_of.append(largest)
-        if bands and largest == min(largest_of):
+        # Over all targets, as one out of reach has the largest error in every iteration, and would choose one by chance
+        left = np.maximum([*(error - tolerance), moved - tolerance], 0).sum()
+        if left < least:
+            least = left
             zones = model._inputs.zones.table
             kept = (
                 copy.deepcopy((settings.classes, settings.segments)),
-                value,
+                (value, error, moved),
                 zones.filter(regex="^stop_weight_").copy(),
             )
         if largest <= tolerance:
             break
         if len(history) > max_iterations:
-            logger.warning("calibration stopped with an error of %.4f, above the tolerance", min(largest_of))
-            if kept is not None and largest > min(largest_of):
-                # Rounds too long for a day come back as shorter ones, and more of them would only add to these
-                (classes, segments), value, zone_weights = kept
+            if kept is not None and left != least:
+                (classes, segments), (value, error, moved), zone_weights = kept
                 settings.classes.update(classes)
                 settings.segments.update(segments)
                 model._inputs.zones.table[zone_weights.columns] = zone_weights
                 model.run()
+            off = table.assign(error=error)[error > tolerance].groupby(["measure", "group"], sort=False)["error"].max()
+            names = [f"{measure} of {group} by {by:.3f}" for (measure, group), by in off.items()]
+            names += [f"zone_stops by {moved:.3f}"] if moved > tolerance else []
+            logger.warning("calibration stopped before it met all targets; it misses %s", ", ".join(names))
             break
         for name, weight in weights.items():
             column = f"stop_weight_{name}"
