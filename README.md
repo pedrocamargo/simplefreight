@@ -1,33 +1,44 @@
 # simplefreight
 
-Simple tour-based microsimulation of urban commercial vehicles: trades and service vans, delivery vans and trucks. It
-simulates a weekday of a city, one vehicle at a time. It takes zones and road skims, and gives tours, trips and trip
-matrices by vehicle class and period.
+Simple tour-based microsimulation of urban commercial vehicles. It starts from a list of the city's firms and one of its
+households, and simulates the decisions of each of them on a weekday, down to the stops of every vehicle:
 
-It is the commercial counterpart of [simpletour](https://github.com/pedrocamargo/simpletour), and like it only makes the
-demand. The preferred tool around it is [AequilibraE](https://www.aequilibrae.com) 2.0, for skims, assignment and the
-feedback loop.
+| | Services and trades | Goods deliveries | Parcels | Gig deliveries |
+| --- | --- | --- | --- | --- |
+| **Who decides** | each firm | each firm and household that gets goods, and their suppliers | each household and firm | people with a car of their own |
+| **1** | the vehicles that it owns, by type | the deliveries that it gets today | the parcels that it gets today | who works today, and for which depot |
+| **2** | which are electric | the supplier of each: a firm with a vehicle that may go there | the carrier, and the depot that serves it | when each leaves home |
+| **3** | which go out, when and from where | the type of truck | the depot's vans, and which are electric | which of the depot's parcels each takes, before the vans |
+| **4** | the next customer: a firm or household | the supplier's tours that join them | tours that join them, and when they start | |
+| **5** | another stop, or the end of the day | how many of its trucks go out, and when | | |
 
-- [Sequential tours](https://pedrocamargo.github.io/simplefreight/concepts/sequential-tours.html) for trades and
-  services, which choose a stop at a time, and [planned
-  tours](https://pedrocamargo.github.io/simplefreight/concepts/planned-tours.html) for deliveries, whose stops are joined
-  into rounds.
-- [Policies by zone](https://pedrocamargo.github.io/simplefreight/concepts/policies.html): truck bans, delivery windows,
-  low-emission zones and daily charges.
-- [Little random noise](https://pedrocamargo.github.io/simplefreight/concepts/keyed-draws.html): the same vehicle draws
-  the same numbers in a base and in its scenarios.
-- [Synthetic firms](https://pedrocamargo.github.io/simplefreight/synthesis/index.html) by zone, industry and size, from a
-  full business register or from a few totals and the sizes of firms elsewhere.
-- [Calibration](https://pedrocamargo.github.io/simplefreight/concepts/calibration.html) to totals, zone totals and traffic
-  counts.
+- **Segments**: firms by [industry and size](https://pedrocamargo.github.io/simplefreight/concepts/firms.html), households
+  by people, income or what else you have, vehicles by type and fuel, and each chain by as many segments as you need.
+- **[Policies and electric fleets](https://pedrocamargo.github.io/simplefreight/concepts/policies.html)**: truck bans by
+  zone and type of vehicle, delivery windows, daily charges, zones for electric vehicles only, and their range. All are
+  inputs to the choice of customers and suppliers and to the tours, and a firm with a truck that is banned in its own zone
+  stops the model before the run. The energy that electric vehicles need comes out by zone and hour.
+- **[Little random noise](https://pedrocamargo.github.io/simplefreight/concepts/keyed-draws.html)**: the same firm,
+  vehicle or household draws the same numbers in a base and in its scenarios.
+- **Any level of data**: the lists can come from registers or from a few totals, with
+  [synthetic firms](https://pedrocamargo.github.io/simplefreight/synthesis/index.html) and
+  [parcel depots](https://pedrocamargo.github.io/simplefreight/synthesis/depots.html).
+- **[Calibration](https://pedrocamargo.github.io/simplefreight/concepts/calibration.html)** to totals, zone totals and
+  traffic counts.
+
+It gives vehicles, tours and trips, each with its firm and customer, and trip matrices by vehicle class and period.
+
+It is the commercial counterpart of [simpletour](https://github.com/pedrocamargo/simpletour), whose synthetic households
+it can use, and like it only makes the demand. The preferred tool around it is
+[AequilibraE](https://www.aequilibrae.com) 2.0, for skims, assignment and the feedback loop.
 
 **It has no default parameters**, and those of its example are made up. It does not model commodities, external or
 through trucks, or residents' private use of vans.
 
 The [documentation](https://pedrocamargo.github.io/simplefreight/) covers the concepts, every model file, a gallery of
 examples on a small model of Mount Isa (Queensland), and the API reference. Its [explorer](https://pedrocamargo.github.io/simplefreight/explore/)
-draws the segments of your own model in the browser. The example model has its own licences, stated in its `README.md`:
-ODbL 1.0 for the road network, from OpenStreetMap through Overture Maps, and CC BY 4.0 for the zones.
+draws the chains of your own model in the browser. The example model has its own licences, stated in its `README.md`:
+ODbL 1.0 for the road network, from OpenStreetMap through Overture Maps, and CC BY 4.0 for the zones and households.
 
 ## Install
 
@@ -50,7 +61,7 @@ with Project.open("models/mount_isa") as project:
 model.totals()  # vehicles, stops and km by segment
 ```
 
-The model itself needs no AequilibraE project, only zones and skims as AequilibraE matrices:
+The model itself needs no AequilibraE project, only its files and skims as AequilibraE matrices:
 
 ```python
 from simplefreight import FreightModel
@@ -60,7 +71,7 @@ model.skims.set_free_flow(free_flow)  # an AequilibraeMatrix with the cores time
 for period in model.periods:
     model.skims.set_road(period.name, road[period.name])
 model.run()
-model.tours, model.trips
+model.vehicles, model.tours, model.trips
 model.trip_matrices("midday")  # an AequilibraeMatrix with a core per vehicle class
 model.write_outputs("demand_results", summary=True)
 ```

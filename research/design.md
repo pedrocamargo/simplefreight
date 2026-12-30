@@ -133,7 +133,7 @@ So closing a zone changes only the sequential vehicles that used it, but also ot
 | From | What | Changes |
 | --- | --- | --- |
 | simpletour | Keyed draws, stop kernel, settings checks, build and CI set-up | Copied, not imported: simpletour's internals can change freely |
-| QFM | Savings tour builder | Bug fixed, whole stops instead of fractions, fewer pairs tested |
+| QFM | Savings tour builder, of Camargo and Moss, *A normative approach to truck-tours formation for large-scale freight models* (Australasian Transport Research Forum, 2025) | Bug fixed, whole stops instead of fractions, fewer pairs tested |
 
 **The bug in QFM's builder.** A new route starts with its saving as its length (`savings.pyx`, line 403:
 `rt.cost = connection.key`), so tours can exceed the maximum distance.

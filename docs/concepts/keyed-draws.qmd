@@ -4,8 +4,8 @@ description: "Why two runs differ only where the scenario does, and what still m
 ---
 
 A simulation that draws new random numbers in every run mixes the effect of a policy with noise [@castiglione2003]. In
-simplefreight, every draw is a function of who is choosing what, and of nothing else. The same vehicle draws the same
-numbers in the base and in the scenario [@horni2012].
+simplefreight, every draw is a function of who is choosing what, and of nothing else. The same firm, vehicle or
+household draws the same numbers in the base and in the scenario [@horni2012].
 
 ## How it works
 
@@ -16,39 +16,56 @@ included [@mcfadden1978; @train2009].
 
 | Draw | Belongs to |
 | --- | --- |
-| The rounding of the vehicles or stops of a zone | zone, segment |
-| Start hour, home and which ends of the day are there | vehicle: its zone, its number there and its segment |
-| Next stop, and whether to go on | vehicle, number of the stop |
-| The zone of a planned stop | depot, number of the stop |
-| The start hour of a planned tour | depot, lowest zone of the tour |
+| The rounding of the vehicles of a zone, or of a [few zones](firms.qmd#zones), and the owner of each | zone, class, number of the vehicle there |
+| Which vehicles are electric, and which go out | firm, class, number of the vehicle in the firm |
+| Start hour, driver's home, next customer, whether to go on | firm, number of the vehicle, segment and, for a stop, its number |
+| The rounding of the deliveries of a zone, who gets each and its supplier | zone, segment, number of the delivery |
+| The stops of a firm's rounds, and its turn among the suppliers of its zone | firm, segment |
+| The rounding of the trucks of a firm that go out | firm, class |
+| The rounding of the parcels of a zone, and who gets each | zone, carrier, number of the parcel |
+| Which vans of a depot are electric | zone of the depot, carrier, number of the van |
+| The start hour of a planned tour | firm or depot, lowest zone of the tour |
+| Who is a gig worker | person, or household without a list of persons |
+| When a gig worker starts, and if the car is electric | person; household |
+| The owner of a vehicle that is [added](goods.qmd#too-few) | zone, class, its number among them |
 
-Zones go by their id and segments by their name. Results don't depend on the number of threads, on the order of the
-zones, or on the other segments.
+Everyone goes by their id, and segments and classes by their name. Results don't depend on the number of threads, on the
+order of the lists, or on the other segments of the class, but for the vehicles that these take.
+
+Shares are not left to chance where the model can help it. The vehicles that go out, or are electric, are those with the
+lowest draws of their zone (and industry, for those that go out), as many as the share says.
 
 ## What it gives
 
 - **The same inputs give the same results**, on any number of threads.
-- **Growth only adds.** Vehicle number 7 of a zone is the same vehicle whether the zone has 10 or 12 of them.
+- **Growth mostly adds.** With 1% more vehicles, 95% to 99% of those of before stay with their owners, and those of
+  services with the same day.
+- **More electric vehicles** are some of the others converted. The rest of the day stays as it was.
 - **A feedback loop settles**, as a small change of the times moves few vehicles.
 
 ## Between scenarios {#scenarios}
 
-What moves, on a made-up city of 1,000 zones, against the same base run:
+What moves, on a made-up city of 1,000 zones, 50,000 firms and 250,000 households, against the same base run:
 
-| Change | Sequential tours changed | Their km | Planned tours changed | Their km |
-| --- | --- | --- | --- | --- |
-| Congested times, ±1% at random | 1.8% | −0.01% | 0% | 0% |
-| 1% more demand | 0%, only new ones | +0.97% | 23% | +0.66% |
-| 10 zones closed | 4.0% | +0.01% | 24% | +0.19% |
-| Another seed | 100% | +0.39% | 100% | +0.53% |
+| Change | Services: tours changed | Their km | Goods: tours changed | Their km | Parcels: tours changed | Their km |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Congested times, ±1% at random | 2.0% | −0.01% | 0% | 0% | 0% | 0% |
+| 1% more vehicles, deliveries and parcels | 2.6% | +0.98% | 50% | +0.88% | 57% | +1.08% |
+| All vehicles banned from 10 zones | 5.8% | −0.81% | 44% | −0.84% | 9.2% | −1.01% |
+| Combustion vehicles banned from 10 zones | 5.7% | −0.06% | 28% | +0.83% | 5.0% | 0.00% |
+| Another seed | 100% | +0.18% | 100% | −0.71% | 100% | +0.11% |
 
-Closing a zone changes only the sequential vehicles that had stopped there. It also rearranges other
-[planned tours](planned-tours.qmd#small-changes) of the same depots, though their total km barely moves.
+A tour is changed if its vehicle has other customers or another order of them. A ban changes the services that had stopped
+there, and the tours of the suppliers that brought or now bring the deliveries, and of their neighbours, which [share
+out](goods.qmd#suppliers) what comes to their zone. One more delivery or parcel can rearrange the
+[tours](goods.qmd#small-changes) of its supplier or depot. **So compare totals, not single planned tours.** Their km follow the
+scenario: 1% of the zones have about 1% of the stops, and with only electric trucks allowed there, their suppliers are a
+bit further away.
 
-The [example](../examples/keyed_draws.ipynb) repeats these comparisons on Mount Isa.
+The [example](../examples/keyed_draws.ipynb) makes such comparisons on Mount Isa.
 
 ## Replications
 
 One simulated day is still one draw of many. For a small city or a rare segment, `replications` in the
-[settings](../files/settings.qmd) simulates each vehicle several times, with a smaller `weight` each, and the matrices
+[settings](../files/settings.qmd) simulates the day several times, with a smaller `weight` for each row, and the matrices
 add up to one day. Always share the seed between a base and its scenarios.

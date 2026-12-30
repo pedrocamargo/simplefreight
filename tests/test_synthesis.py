@@ -1,8 +1,11 @@
+from itertools import combinations
+
 import numpy as np
 import pandas as pd
 import pytest
+from region import road_skim, write_region
 
-from simplefreight.synthesis import synthesise_firms
+from simplefreight.synthesis import synthesise_depots, synthesise_firms, synthesise_variable
 
 ZONES = pd.Index([3, 10, 11, 40, 41, 42], name="zone_id")
 JOBS = pd.DataFrame({"retail": [120, 35, 0, 400, 1, 60], "transport": [0, 900, 14, 30, 5, 250]}, index=ZONES)
@@ -96,3 +99,100 @@ def test_known_firms_stay_and_the_others_make_up_the_rest():
 def test_a_missing_table_is_named(tables, message):
     with pytest.raises(ValueError, match=message):
         synthesise_firms(**tables)
+
+
+@pytest.fixture
+def region(tmp_path):
+    """The zones of the made-up region, and their free-flow skim"""
+    write_region(tmp_path)
+    zones = pd.read_csv(tmp_path / "zones.csv")
+    return zones.set_index("zone_id"), road_skim(zones, 50)
+
+
+def test_depots_go_where_parcels_are_nearest(region):
+    zones, skim = region
+    parcels, sites = zones[["households", "jobs"]], zones.index[zones["jobs"] > zones["jobs"].quantile(0.6)]
+    made = synthesise_depots(parcels, skim, number={"households": 1, "jobs": 3}, sites=sites)
+    assert made.nunique().to_dict() == {"households": 1, "jobs": 3}
+    assert np.isin(made, sites).all()
+    time = pd.DataFrame(np.array(skim["time"]), zones.index, zones.index)
+    values = time.to_numpy(copy=True)
+    np.fill_diagonal(values, np.inf)
+    np.fill_diagonal(values, values.min(axis=1) / 2)
+    time[:] = values
+
+    def cost(name, depots):
+        return (parcels[name] * np.sqrt(time.loc[list(depots)].min())).sum()
+
+    for name, number in (("households", 1), ("jobs", 3)):
+        depots = made[name].unique()
+        assert (made[name] == time.loc[np.sort(depots)].idxmin()).all()  # each zone has the nearest
+        # No move of one depot is better, which leaves them close to the best places
+        here, moves = cost(name, depots), ({*depots} - {old} | {new} for old in depots for new in sites)
+        assert min(cost(name, few) for few in moves if len(few) == number) >= here * (1 - 1e-6)
+        assert here <= 1.02 * min(cost(name, few) for few in combinations(sites, number))
+
+
+def test_known_depots_stay(region):
+    zones, skim = region
+    known = pd.DataFrame({"carrier": ["a", "a", "b"], "zone_id": [70, 300, 70]})
+    listed = synthesise_depots(zones["jobs"], skim, known=known)
+    assert {name: set(listed[name]) for name in listed} == {"a": {70, 300}, "b": {70}}
+    more = synthesise_depots(zones["jobs"][::-1], skim, known=known, number=pd.Series({"a": 5}))
+    assert more["a"].nunique() == 5 and {70, 300} <= set(more["a"])
+    pd.testing.assert_series_equal(more["b"], listed["b"])
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({}, "a needs a depot"),
+        ({"number": {"a": 3}, "sites": [10, 20]}, "a site for each"),
+        ({"number": {"a": 1}, "known": pd.DataFrame({"carrier": "a", "zone_id": [10, 20]})}, "all of its known ones"),
+        ({"known": pd.DataFrame({"carrier": ["a"], "zone_id": 5})}, "known: some zone_id"),
+    ],
+)
+def test_depots_that_cannot_be(region, changes, message):
+    zones, skim = region
+    with pytest.raises(ValueError, match=message):
+        synthesise_depots(zones[["jobs"]].set_axis(["a"], axis=1), skim, **changes)
+
+
+def test_firms_get_a_floor_area_from_what_there_is():
+    firms = synthesise_firms(JOBS, sizes=SIZES, firms=FIRMS)
+    per_job = pd.Series({"retail": 40.0, "transport": 110.0})
+    # Only the area for each job of an industry, over all its firms
+    made = synthesise_variable(firms, "floor_area", per_job=per_job, power=0.7, spread=0.5)
+    of = made.groupby("industry")[["floor_area", "jobs"]].sum()
+    assert (of["floor_area"] / of["jobs"]).to_dict() == pytest.approx(per_job.to_dict())
+    # The draws of a firm are its own
+    log = np.log(
+        made["floor_area"] / synthesise_variable(firms, "floor_area", per_job=per_job, power=0.7)["floor_area"]
+    )
+    assert log.std() == pytest.approx(0.5, abs=0.08)
+    some = synthesise_variable(firms[firms["zone_id"] != 10], "floor_area", per_job=per_job, power=0.7, spread=0.5)
+    ratio = some["floor_area"] / made["floor_area"]
+    assert ratio.groupby(firms["industry"]).std().max() < 1e-9  # those of an industry only move together, to its mean
+    # The area of each zone, with some firms that are known
+    known = firms.assign(floor_area=np.where(firms.index % 5 == 0, 7.0, np.nan))
+    totals = pd.Series([9_000.0, 50_000, np.nan, 30_000, 900, 0], index=ZONES)
+    made = synthesise_variable(known, "floor_area", per_job=per_job, totals=totals)
+    assert (made["floor_area"][::5] == 7).all()
+    by = made.groupby("zone_id")["floor_area"].sum()
+    assert by.drop([11, 42]).to_dict() == pytest.approx(totals.drop([11, 42]).to_dict())
+    assert by[42] == 7 * (known["zone_id"].eq(42) & known["floor_area"].notna()).sum()  # more is known than there is
+    # The area of each industry in larger areas, without anything else
+    by_area = pd.DataFrame({"retail": [900.0, 400], "transport": [1_000, 3_000]}, index=pd.Index([1, 2], name="area"))
+    made = synthesise_variable(firms.assign(area=firms["zone_id"].map(AREAS)), "floor_area", totals=by_area)
+    assert made.pivot_table("floor_area", "area", "industry", "sum").to_numpy() == pytest.approx(by_area.to_numpy())
+    with pytest.raises(ValueError, match="missing for zone_id 11"):
+        synthesise_variable(firms, "floor_area", totals=totals)
+
+
+def test_known_firms_keep_their_other_columns():
+    known = pd.DataFrame({"zone_id": [10], "industry": ["transport"], "jobs": [400], "floor_area": [9_000.0]})
+    firms = synthesise_firms(JOBS, sizes=SIZES, firms=FIRMS, known=known)
+    assert list(firms) == ["firm_id", "zone_id", "industry", "jobs", "floor_area"]
+    assert firms["floor_area"].count() == 1 and firms.loc[firms["floor_area"].idxmax(), "jobs"] == 400
+    filled = synthesise_variable(firms, "floor_area", per_job=50)["floor_area"]
+    assert filled.notna().all() and filled.max() >= 9_000

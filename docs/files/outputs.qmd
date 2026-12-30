@@ -1,6 +1,6 @@
 ---
 title: "Outputs"
-description: "The tours, trips and summary of a run, column by column."
+description: "The vehicles, tours, trips, undone stops, charging and summary of a run, column by column."
 ---
 
 [`write_outputs`](`simplefreight.FreightModel.write_outputs`) writes Parquet files. They follow those of simpletour: ids and
@@ -9,26 +9,55 @@ the same folder, `demand_results/`, as their names differ.
 
 In a feedback loop, `iteration=3` adds `_iter_03` to the names.
 
-`weight` is how many vehicles a row stands for. It is 1 without
+`weight` is how many vehicles, tours, trips or stops a row stands for. It is 1 without
 [replications](../concepts/keyed-draws.qmd#replications), but sum it rather than count rows.
+
+Join any of them to the [firms](firms.qmd) by `firm_id` for results by industry and size, and the trips to the
+[households](households.qmd) by `customer_id`:
+
+```python
+firms = pd.read_csv("freight/firms.csv", index_col="firm_id")
+tours = model.tours
+owned = tours[tours.firm_id >= 0]  # without those of parcel depots and gig workers
+owned.groupby(owned.firm_id.map(firms.industry)).km.sum()
+```
+
+## vehicles {#vehicles}
+
+A row per vehicle, those that stay where they are included. Also in `model.vehicles`.
+
+| Column | Meaning |
+| --- | --- |
+| `vehicle_id` | from 0; the tours name it |
+| `assignment_class` | its class |
+| `firm_id` | the firm that has it, or −1 for a van of a parcel depot or the car of a gig worker |
+| `household_id`, `person_id` | those of a gig worker, or −1 for the others; `person_id` is −1 without a list of persons |
+| `carrier` | of a depot, or that a gig worker brings parcels for: the segment of the parcels and the carrier, such as `parcels: depot_post` |
+| `base_zone_id`, `number` | the zone of the firm, depot or home, and which of its vehicles of the class it is, from 1 |
+| `electric` | true or false |
+| `added` | true if the firm has it only because the fleet was [too small](../concepts/goods.qmd#too-few) for the deliveries |
+| `tours`, `stops`, `km`, `hours` | those of its day |
+| `weight` | the vehicles that it stands for |
+
+A firm and `number` name the same vehicle in every run, but `vehicle_id` may change.
 
 ## vehicle_tours {#tours}
 
-A row per vehicle-day, also in `model.tours`.
+A row per tour, also in `model.tours`.
 
 | Column | Meaning |
 | --- | --- |
 | `tour_id` | from 0 |
-| `segment`, `assignment_class` | the segment and its vehicle class |
-| `base_zone_id`, `number` | the zone that the vehicle belongs to, and its number there. In a sequential segment, they name the same vehicle in every run |
-| `origin_id`, `end_zone_id` | where the day starts and ends |
+| `segment` | the segment |
+| `vehicle_id`, `assignment_class`, `firm_id`, `base_zone_id`, `electric` | those of the vehicle |
+| `origin_id`, `end_zone_id` | where the tour starts and ends |
 | `out_period`, `out_hour` | of the departure of the first trip |
 | `ret_period`, `ret_hour` | of the departure of the last trip |
 | `start_time`, `end_time` | clock hours, above 24 after midnight |
-| `stops` | the stops of the day |
+| `stops` | the stops of the tour |
 | `km` | the distance of all its trips |
-| `daily_charge` | what it paid |
-| `weight` | the vehicles that it stands for |
+| `daily_charge` | what the vehicle paid, in the tour that brought it to a charged zone |
+| `weight` | the tours that it stands for |
 
 ## vehicle_trips {#trips}
 
@@ -36,18 +65,44 @@ A row per trip, by tour and in order, also in `model.trips`.
 
 | Column | Meaning |
 | --- | --- |
-| `trip_id` | from 1 in each tour; the last one goes to where the day ends |
+| `trip_id` | from 1 in each tour; the last one goes to where the tour ends |
 | `tour_id` | of the tours |
 | `segment`, `assignment_class` | those of the tour |
 | `origin_id`, `destination_id` | zones |
+| `customer`, `customer_id` | `firm` or `household`, and its `firm_id` or `household_id`; empty and −1 for the last trip of a tour, and for the first of a gig worker, to the depot |
 | `period`, `hour` | of the departure |
 | `departure_time` | clock hour, above 24 after midnight |
 | `minutes`, `km` | of the trip |
-| `weight` | the vehicles that it stands for |
+| `weight` | the trips that it stands for |
+
+## vehicle_undone {#undone}
+
+A row per delivery or parcel that nobody brings, also in `model.undone`. Services have none, as their vehicles find other
+customers. A run without any writes no file.
+
+| Column | Meaning |
+| --- | --- |
+| `segment` | that of the work |
+| `reason` | see below |
+| `base_zone_id` | the zone of the depot that has the parcel; −1 for a delivery, which has no supplier |
+| `zone_id`, `customer`, `customer_id` | where and for whom |
+| `weight` | the stops that it stands for |
+
+| `reason` | |
+| --- | --- |
+| `banned` | no vehicle of a supplier near enough, or of the depot, [may go there](../concepts/policies.qmd#bans) |
+| `range` | it is beyond the [range](../concepts/policies.qmd#range) of the electric vehicles that could bring it, and no other may |
+| `vehicles` | no vehicle has time for it, as they are [too few](../concepts/goods.qmd#too-few) |
+| `far` | no supplier, or not the depot, is near enough for a tour within `max_hours` |
+
+## Charging {#charging}
+
+[`model.charging()`](`simplefreight.FreightModel.charging`) gives a table with `assignment_class`, `zone_id`, `hour` and
+`kwh`, for the classes with `kwh_per_km` ([concept](../concepts/policies.qmd#charging)). `write_outputs` doesn't write it.
 
 ## vehicle_summary {#summary}
 
-With `summary=True`, a row per segment and period, also from [`summary`](`simplefreight.FreightModel.summary`).
+With `summary=True`, a row per segment, class and period, also from [`summary`](`simplefreight.FreightModel.summary`).
 
 | Column | Meaning |
 | --- | --- |
@@ -55,6 +110,11 @@ With `summary=True`, a row per segment and period, also from [`summary`](`simple
 | `tours` | those that start in the period |
 | `trips`, `vehicle_km` | of the trips that start in it |
 | `charges_paid` | the daily charges of the tours that start in it |
+
+[`totals`](`simplefreight.FreightModel.totals`) gives the whole day by segment or by class: `vehicle_days` (vehicles
+that go out), `tours`, `stops`, `stops_per_tour`, `km`, `trip_km` (mean length of a trip), `hours`, `daily_charges`,
+`undone` (stops that nobody makes, by segment only), `vehicles` (all of them, by class only) and `added` (those of them that
+the firms have because their fleet was too small, by class only).
 
 ## Matrices
 

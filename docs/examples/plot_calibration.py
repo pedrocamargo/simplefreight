@@ -1,7 +1,7 @@
 # %% [raw]
 # ---
 # title: "Calibrating to totals"
-# description: "Targets for vehicles, stops, trip lengths and the hours of the day, and stops held to zone sizes."
+# description: "Targets for vehicles, stops, trips and hours, by industry and size, and stops held to zone totals."
 # categories: [Calibration]
 # order: 1
 # ---
@@ -24,12 +24,20 @@ temporary = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # removed w
 root = Path(shutil.copytree("mount_isa", Path(temporary.name) / "mount_isa"))
 with Project.open(root) as project:
     model = project.run["freight_model"]()  # with its skims
-trades = model.settings.segments["trades"]
-first = {
-    "vehicle_days": dict(trades["vehicle_days"]),
-    "go_on": dict(trades["go_on"]),
-    "next_stop": dict(trades["next_stop"]),
-}
+vans, trades = model.settings.classes["lcv"], model.settings.segments["trades"]
+
+
+def values() -> pd.Series:
+    """The settings that the targets of vans and trades may move"""
+    return pd.Series(
+        {f"lcv.vehicles.{name}": level for name, level in vans["vehicles"].items()}
+        | {f"trades.goes_out.{name}": share for name, share in trades["goes_out"].items()}
+        | {f"trades.go_on.{name}": value for name, value in trades["go_on"].items()}
+        | {f"trades.customers.{name}": trades["customers"][name] for name in ("time", "time_to_end", "charge")}
+    )
+
+
+first = values()
 
 # %%
 targets = pd.read_csv(root / "freight" / "targets.csv")
@@ -40,15 +48,10 @@ report = model.calibrate(targets)
 report[["measure", "group", "target", "initial", "final"]].round(2)
 
 # %% [markdown]
-# Each target moved one setting. Those of the trades vehicles, before and after:
+# Each target moved one kind of setting. Those of the vans and of trades, before and after:
 
 # %%
-after = {key: trades[key] for key in first}
-flat = {
-    name: {f"{key}.{k}": v for key, part in values.items() for k, v in part.items() if k != "size"}
-    for name, values in {"before": first, "after": after}.items()
-}
-pd.DataFrame(flat).round(3)
+pd.DataFrame({"before": first, "after": values()}).round(3)
 
 # %% [markdown]
 # ## The profile of the day
@@ -86,24 +89,52 @@ ax.legend(frameon=False)
 ax.spines[["top", "right"]].set_visible(False)
 
 # %% [markdown]
-# ## Stops held to the size of the zones
+# ## By industry and size
 #
-# If the size of `next_stop` stands for a total, such as the deliveries that a zone's shops take, each zone should get
-# its part of them. Without help, zones near the depots get more. `zone_stops=True` adds a
-# [weight per zone](../concepts/calibration.qmd#zone-stops).
+# A survey may say which industries have the vans, and how many deliveries small and large shops get. A
+# [target of one industry](../concepts/calibration.qmd#industries) moves its rate, and those by size move the power of
+# the jobs. The bands of size here are 1 to 4 jobs, 5 to 19, and from 20:
 
 # %%
-size = model.settings.segments["deliveries"]["next_stop"]["size"]
-with Project.open(root) as project:
-    table = project.tables.zones.data.set_index("zone_id").sort_index()
-part = sum(weight * table[column] for column, weight in size.items())
-part /= part.sum()
+detailed = pd.DataFrame(
+    [
+        ("vehicles", "lcv", "industrial", None, 290),
+        ("vehicles", "lcv", "service", None, 180),
+        ("vehicles", "lcv", None, None, 600),
+        ("stops", "deliveries", "retail", 1, 90),
+        ("stops", "deliveries", "retail", 5, 120),
+        ("stops", "deliveries", "retail", 20, 90),
+    ],
+    columns=["measure", "group", "industry", "jobs", "target"],
+)
+receives = model.settings.segments["deliveries"]["receives"]
+before = {"rate": receives["firms"]["retail"], "power": receives["jobs_power"]}
+model.calibrate(detailed).round(1)
+
+# %% [markdown]
+# The bands are met only nearly, as one power can't follow any pattern. Large shops get more of the deliveries than
+# before, so the power of retail went up. It has one of its own now, and the other industries keep theirs:
+
+# %%
+after = {"rate": receives["firms"]["retail"], "power": receives["jobs_power"]["retail"]}
+pd.DataFrame({"before": before, "after": after}).round(3)
+
+# %% [markdown]
+# ## Stops held to zone totals
+#
+# Carers visit people at home. If the persons of the `households` stand for the visits that they need, each zone should
+# get its part of them. Without help, homes near the firms of the carers get more. `zone_stops=True` adds a
+# [factor per zone](../concepts/calibration.qmd#zone-stops) to the segments of services.
+
+# %%
+households = pd.read_csv(root / "freight" / "households.csv")
+part = households.groupby("home_zone_id").persons.sum().reindex(model.zone_ids, fill_value=0)
+part = part / part.sum()
 
 
 def stops_by_zone() -> pd.Series:
-    """The part of the stops of the deliveries that each zone gets"""
-    tours, trips = model.tours.set_index("tour_id"), model.trips
-    trips = trips[(trips.segment == "deliveries") & (trips.trip_id <= trips.tour_id.map(tours.stops))]
+    """The part of the visits of carers that each zone gets"""
+    trips = model.trips.query("segment == 'care' and customer_id >= 0")
     return trips.destination_id.value_counts(normalize=True).reindex(part.index, fill_value=0)
 
 
@@ -119,10 +150,10 @@ print(
 fig, ax = plt.subplots(figsize=(5, 5), layout="constrained")
 ax.axline((0, 0), slope=1, color="#ddddd8", zorder=0)
 ax.scatter(part, free, color="#939faa", edgecolor="white", s=50, label="before")
-ax.scatter(part, held, color="#f47230", edgecolor="white", s=50, label="with a weight per zone")
+ax.scatter(part, held, color="#f47230", edgecolor="white", s=50, label="with a factor per zone")
 ax.set(
-    xlabel="The zone's part of the size",
-    ylabel="Its part of the stops",
+    xlabel="The zone's part of the persons",
+    ylabel="Its part of the visits",
     xscale="log",
     yscale="log",
     xlim=(1e-3, 1),
@@ -132,10 +163,11 @@ ax.legend(frameon=False)
 ax.spines[["top", "right"]].set_visible(False)
 
 # %% [markdown]
-# The weights go in the zone table, under the names that the settings now have:
+# The settings now name the factors as columns of the zones. Add these to the zone table before you read the settings
+# that you write:
 
 # %%
-report.attrs["zones"].describe().round(2)
+pd.DataFrame(report.attrs["zones"]).set_index("zone_id").describe().round(2)
 
 # %% [markdown]
 # ```python

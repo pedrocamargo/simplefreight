@@ -17,5 +17,17 @@ def make_model(tmp_path):
 
 
 @pytest.fixture
+def reopen(tmp_path):
+    """Makes a model of the files of the last one, as a test left them"""
+
+    def reopen() -> FreightModel:
+        model = FreightModel(tmp_path / "settings.yml")
+        set_skims(model)
+        return model
+
+    return reopen
+
+
+@pytest.fixture
 def model(make_model) -> FreightModel:
     return make_model()

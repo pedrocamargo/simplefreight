@@ -1,6 +1,6 @@
 ---
 title: "Calibration"
-description: "Targets for vehicles, km, stops and the profile of the day, stops held to zone totals, and traffic counts."
+description: "Targets for vehicles, those that go out, deliveries, km, stops and the profile of the day, by industry and size too, and traffic counts."
 ---
 
 There are two tools. Use them in this order:
@@ -24,27 +24,77 @@ Each target has one setting to move, so that you know what a calibration did:
 
 | Measure | What it moves |
 | --- | --- |
-| `vehicle_days` | the rates |
-| `stops_per_tour` | the `constant` of `go_on`; for sequential tours only |
-| `trip_km` | the coefficients of time |
-| `km` | the rates or, where a target gives the `vehicle_days` of its segments, the coefficients of time |
+| `vehicles` of a class, without those [added](goods.qmd#too-few) | the vehicles that firms have |
+| `vehicle_days`, those that go out | `goes_out` and `parcels`; for goods, the `tours_a_day` of a truck; for gig, the `number` of workers |
+| `stops`: deliveries, or parcels | `receives`, `parcels` or the `number` of gig workers |
+| `stops_per_tour` | the `constant` of `go_on`; for services only |
+| `trip_km` | the coefficients of time of the `customers`, `suppliers` or `workers` |
+| `km` | the rates: `goes_out`, `receives`, `parcels` or the `number` of gig workers; with a target of `vehicle_days` for services, or of `stops` for goods, the coefficients of time |
 | `km_share` by period | the start hours |
+| `stops_share` by band of stops | the shares of `max_stops`, of goods with [rounds of each firm](goods.qmd#rounds) |
+
+Start with `vehicles`, from a register of vehicles by owner or a survey, and then with those that go out. If more would
+have to go out for services than the firms of an industry have, the firms get more. That is an error if a target also
+gives the `vehicles` of the class.
+
+Goods deliveries don't grow with the trucks. Their `km` move [what customers receive](goods.qmd#deliveries), and a truck
+more or less only changes who brings it.
+
+[Parcels](parcels.qmd) in vans have no coefficient of time. Their `km` move the parcels, and their trip lengths come from
+the depots.
 
 A target is for a segment or for a class. That of a class scales all its segments together. Two targets that would move
 the same setting of a segment are an error. [Calibration targets](../files/calibration-targets.qmd) gives the format.
 
-Some targets are out of reach. A small city can't have long trips, and tours that last eight hours can't put all their
-km in one period. The model then stops at the nearest it can get, and says so.
+Some targets are out of reach. A small city can't have long trips, tours that last eight hours can't put all their
+km in one period, and long rounds may not fit in `max_hours`. The model then stops at the nearest it can get, and says
+so.
+
+## By industry and size {#industries}
+
+Three measures can have targets by industry, by size of the firm, or both. Each industry then gets a rate of its own, and
+sizes give the power:
+
+| Measure | By industry | By size |
+| --- | --- | --- |
+| `vehicles` of a class | the level of each industry | the `jobs_power`, or that of another column |
+| `vehicle_days` of services | the share of each that `goes_out` | no: give the `vehicles` by size |
+| `stops` of goods or parcels | what each [receives](goods.qmd#deliveries), and all households together | the `jobs_power`, or that of another column |
+
+For example, a survey may give the vans of builders and of offices, and the deliveries that shops get by their floor area:
+
+| measure | group | industry | floor_area | target |
+| --- | --- | --- | ---: | ---: |
+| vehicles | lcv | construction | | 5200 |
+| vehicles | lcv | office | | 1900 |
+| vehicles | lcv | | | 14000 |
+| stops | deliveries | retail | 0 | 2100 |
+| stops | deliveries | retail | 200 | 1700 |
+| stops | deliveries | retail | 1000 | 900 |
+
+- **Industries without a target** keep their rates. If the whole has a target, as the 14,000 vans above, they move together
+  to meet it.
+- **Bands of size** are named by the smallest of each: under 200 m², 200 to 1,000, and from 1,000. With an industry, they
+  set its own power. Without one, they add the same to the powers of all industries that have no bands of their own.
+- **One power can't follow any pattern.** With three bands or more, the calibration gives the most likely fit, which keeps
+  their sum, and says how far off it is.
+- **Give what you observed.** Rates of a survey times the firms of each industry and size are targets too. A handful of
+  vehicles in a cell is mostly chance: join small industries into one.
+
+The other measures, such as km and hours, have targets for a segment or a class only. Make a segment for each group of
+industries that differs in these.
 
 ## Holding stops to zone totals {#zone-stops}
 
-Zones that many others are near get more stops than their size says, and those of the outskirts fewer. That is right for
-some segments: a plumber works where it is convenient. It is wrong where the size stands for a total, such as the
-deliveries that the zone's shops take.
+In services, customers that many vehicles are near get more stops than their weight says, and those of the outskirts
+fewer. That is right for some: a plumber works where it is convenient. It is wrong where the weights stand for a total, such
+as the homes that carers visit each day. Goods and parcels don't need this, as each zone gets what its firms and households
+receive.
 
-`calibrate(zone_stops=True)` gives each zone a weight, so that its part of the stops is its part of the size. The
-weights go in the zone table, and the calibrated settings name them. A scenario keeps the weights of its base, so that
-its stops can move.
+`calibrate(zone_stops=True)` gives each zone a factor on the weights of the customers of services, so that its part of the
+stops is its part of the weights. The calibrated settings name the factors as columns of the zones: add them to the zone table
+from the [report](../files/calibration-targets.qmd#the-report). A scenario keeps those of its base, so that its stops
+can move.
 
 ## Traffic counts {#counts}
 
@@ -67,8 +117,8 @@ Before you fit, check three things that would bend the rates:
 - **How much is chance.** In a small city or a small segment, the volumes of one simulated day are mostly chance. Take them
   from several `replications`.
 
-Then run and assign again with the new rates, and fit once more, until the factors stay near 1. The traffic of planned
-tours grows less than their stops, as fuller tours drive less for each. Give each new fit the product of the factors so
+Then run and assign again with the new rates, and fit once more, until the factors stay near 1. The traffic of
+deliveries and parcels grows less than their stops, as fuller tours drive less for each. Give each new fit the product of the factors so
 far, in `applied`, so that `spread` stays about the first rates. Otherwise the segments of which the counts say little
 drift a bit further with every fit.
 

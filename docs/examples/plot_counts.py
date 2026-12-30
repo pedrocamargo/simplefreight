@@ -30,7 +30,8 @@ from run.simplefreight_aequilibrae import link_volumes  # noqa: E402 # ty: ignor
 
 project = Project.open(root)
 model = project.run["freight_model"]()
-segments = model.settings.segments
+# Counts don't tell the cars of gig workers from those of residents, so that segment keeps its rates
+segments = {name: section for name, section in model.settings.segments.items() if name != "gig"}
 
 
 # %%
@@ -46,23 +47,27 @@ def volumes() -> pd.DataFrame:
 def scale(factors: dict[str, float]) -> None:
     """Multiply the rates of some segments"""
     for name, factor in factors.items():
-        rates = segments[name]["stops" if segments[name]["tour"] == "planned" else "vehicle_days"]
-        for column in rates:
-            rates[column] *= factor
+        rates = {"trades": "goes_out", "care": "goes_out", "deliveries": "receives", "parcels": "parcels"}[name]
+        section = segments[name][rates]
+        for part in (
+            [section] if rates == "goes_out" else [section[key] for key in ("firms", "households") if key in section]
+        ):
+            for key in part:
+                part[key] *= factor
 
 
 # %% [markdown]
 # ## Counts of a known town
 #
-# In the true town, there are 40% more trades vehicles, 30% fewer parcels and 80% more deliveries than the model has.
+# In the true town, there are 30% more vans of trades out, 30% fewer parcels and 80% more deliveries than the model has.
 # Forty sites count light vehicles and trucks, each with an error of about 10%.
 #
-# The town has only 46 rigid trucks, and where they drive on a single day is mostly chance. So the counts are the mean
+# The town has only 74 rigid trucks, and where they drive on a single day is mostly chance. So the counts are the mean
 # of 20 days, and the model's volumes of 20 others, with `replications` and another seed.
 
 # %%
 model.settings.replications = 20
-truth = {"trades": 1.4, "parcels": 0.7, "deliveries": 1.8}
+truth = {"trades": 1.3, "parcels": 0.7, "deliveries": 1.8}
 scale(truth)
 model.settings.seed = 99
 model.run()
@@ -76,7 +81,7 @@ modelled = volumes()
 draws = np.random.default_rng(1)
 busy = true_volumes.index[true_volumes.sum(axis=1) > 50]
 sites = draws.choice(busy, 40, replace=False)
-classes = {"lcv": ["trades", "parcels"], "rigid": ["deliveries"]}
+classes = {"lcv": ["trades", "care", "parcels"], "rigid": ["deliveries"]}
 rows = []
 for vehicle_class, names in classes.items():
     count = true_volumes.loc[sites, names].sum(axis=1) * draws.normal(1, 0.1, len(sites))
@@ -97,15 +102,16 @@ report = model.fit_to_counts(counts[~kept_out])
 report.assign(truth=truth).round(2)
 
 # %% [markdown]
-# `error` is the standard error of the factor, and `from_counts` how much of it the counts decide. Trades and parcels
-# are in the same counts of light vehicles, and most of these are trades. So the counts say little about the parcels.
+# `error` is the standard error of the factor, and `from_counts` how much of it the counts decide. Trades, care
+# and parcels are in the same counts of light vehicles, and few of these are parcels. So the counts say least about
+# the parcels.
 #
 # ## Run and fit again
 #
-# The factor of the deliveries is too low. A depot with more stops fills its trucks better and drives less between them,
-# so the traffic grows less than the rates. The model has to run again with the new rates, and then the fit too, until
-# the factors stay near 1. `applied` keeps the first rates as the reference, which holds segments of which the counts
-# say little:
+# The factor of the deliveries is too low. A firm with more of them fills its trucks better and drives less between
+# them, so the traffic grows less than the rates. The model has to run again with the new rates, and then the fit too,
+# until the factors stay near 1. `applied` keeps the first rates as the reference, which holds segments of which the
+# counts say little:
 
 # %%
 found = report.factor.copy()

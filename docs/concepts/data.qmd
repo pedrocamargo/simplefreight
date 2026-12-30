@@ -5,49 +5,71 @@ description: "What each setting needs, where to look for it, and what to do with
 
 simplefreight has no default parameters. This page says what each setting needs, and how to start with little.
 
-## What each setting needs
+## The lists
 
-| Setting | Best source | With less data |
+| List | Best source | With less data |
 | --- | --- | --- |
-| `vehicle_days`, `stops` | a survey of businesses or vehicles | a total of the vehicles registered or of their km, shared by jobs, then [counts](calibration.qmd#counts) |
-| `start_hours` | a survey, vehicle traces | hourly classified counts, with `km_share` [targets](../files/calibration-targets.qmd) |
-| `size` of `next_stop` | a survey with the kind of place of each stop | judgement: households for trades, shops for deliveries |
-| `time`, `time_to_end` | estimation on a survey with places | the mean trip length, as a `trip_km` target |
-| `go_on` | a survey with all the stops of a day | mean stops per tour, as a target |
-| `stop_minutes`, `max_stops`, `max_hours` | a survey, vehicle traces, operators | interviews with a few operators; rules on driving hours |
-| `driver_home` | a survey of vehicles | the work trips by van of a household travel survey |
-| `charge` | stated or observed response to a charge | a value of time: `time` per minute over the cost of a minute |
+| Firms | a business register with zone, industry and jobs of each workplace | [synthetic firms](../synthesis/index.qmd), from jobs by zone or from regional totals |
+| Their floor area, optional | the register of buildings or of property taxes; a survey of floor space, as some cities have | [made](../synthesis/variables.qmd) from the outlines of buildings by zone, or from the area for each job |
+| Households | the synthetic population of the residents' model | the same, from the census; or none, without parcels and services to homes |
+| Parcel depots | a list of the real depots of each carrier | their number, for [synthetic depots](../synthesis/depots.qmd) |
 
-## Zones
-
-The rates and sizes read any numeric column of the zone table, so any count of jobs, households, floor space or
-businesses will do. Jobs by place of work and industry are the most common base:
+Jobs by place of work and industry are the base of most synthetic firms:
 
 | Country | Jobs by place of work |
 | --- | --- |
 | Australia | the Census, by industry and small area |
 | United States | the LEHD origin-destination statistics (LODES), by industry group and census block |
 | Brazil | RAIS, the yearly register of formal jobs, by establishment |
+| France | Sirene, the register of all workplaces, with their size band |
 
-Large firms make fewer trips per job than small ones. If your zones have no count of firms, [synthetic
-firms](../synthesis/index.qmd) give them one, by industry and size, from the tables that your country publishes.
+## The settings
 
-Trips per job depend on density: places with few jobs often make more truck trips per job. If your data show it, add a
-column to the zones, such as jobs times a factor, and name it in the settings.
+| Setting | Best source | With less data |
+| --- | --- | --- |
+| `vehicles`, `jobs_power` | a survey of businesses with their vehicles | the vehicles registered to businesses, as a `vehicles` [target](calibration.qmd#targets), [by industry](calibration.qmd#industries) if they are, and a power of about 0.5 |
+| `even` | the same survey: the vehicles of a firm that has any, read off the [table](firms.qmd#vehicles) | the default, 1, and the vehicles of the large fleets that you know in the list of firms |
+| `electric` | registrations by fuel | the share of the scenario |
+| `goes_out` | a survey of businesses or vehicles | vehicle-days or km a year, as a target |
+| `receives` | a survey of the deliveries that businesses get, by industry and size, as `stops` [targets](calibration.qmd#industries) | studies of other cities, scaled with a `km` target; a power of 0.35 to 0.7 in most of them |
+| `suppliers` | a survey of drivers, with where the goods come from | the industries that have trucks, and the mean trip length as a `trip_km` target |
+| `tours_a_day` | a survey of vehicles or drivers | trucks that go out, as a `vehicle_days` target |
+| `max_growth` | none: it is 1 where you trust the number of vehicles | above 1 where you trust the deliveries more |
+| `parcels` | the carriers, or a travel survey that asks for deliveries | the national total of parcels, shared by people and jobs |
+| `carriers` | their share of the parcels in the country | the same |
+| `workers` | a gig carrier, with how many work a day and where they live | the persons with a car and little other work, and a `number` and `time` to vary |
+| `customers`, weights | a survey with the kind of place of each stop | judgement: homes for trades and carers |
+| `time`, `time_to_end` | estimation on a survey with places | the mean trip length, as a `trip_km` target |
+| `go_on` | a survey with all the stops of a day | mean stops per tour, as a target |
+| `start_hours` | a survey, vehicle traces | hourly classified counts, with `km_share` [targets](../files/calibration-targets.qmd) |
+| `stop_minutes`, `max_stops`, `stop_hours`, `max_hours` | a survey, vehicle traces, operators; the spread of stops a tour gives [`stops_share`](../files/calibration-targets.qmd) | interviews with a few operators; rules on driving hours |
+| `driver_home` | a survey of vehicles | the work trips by van of a household travel survey |
+| `range`, `kwh_per_km`, `charger_kw` | test cycles and fleet trials | the maker's figures, with less range in winter |
+| `bans` | the city's rules on trucks | the scenario |
+| `charge` | stated or observed response to a charge | a value of time: `time` per minute over the cost of a minute |
+
+**A power of 0.5 is a start.** In inventory theory, the best size of a shipment grows with the square root of the flow of
+goods, and so does the number of shipments [@combes2012]. Estimate your own if you can: the power decides how much of the
+traffic comes from large firms.
+
+**Registrations count more than businesses use.** Many vans and pickups are private, and leased vehicles are registered
+elsewhere. Take the electric share from them rather than the number.
 
 ## Service vans
 
 Many vans carry tools rather than goods, and freight surveys leave them out. Look for them in vehicle surveys and
 in household travel surveys, whose work trips by van show stops per tour, start hours and trip lengths. Household
-surveys don't say how many such vans there are.
+surveys don't say how many such vans there are, or which firms have them.
 
 ## Starting with little {#little-data}
 
-1. Make one segment per vehicle class: sequential for light vehicles, planned for trucks.
-2. Take the rates from a total for the city, shared by jobs and households.
-3. Set stops per tour and trip length as [targets](calibration.qmd#targets), from the closest survey that you can find.
-4. Fit the rates to classified counts, with some sites kept out.
-5. Run scenarios with low and high values of what you borrowed, and report the range.
+1. Make the [firms](../synthesis/index.qmd) from jobs by zone or for the region, with the sizes of firms of a similar place.
+2. Make one segment for each chain: services with vans, goods with trucks, parcels with vans.
+3. Give all industries the same level of `vehicles`, and hold the totals with a target. Set every `jobs_power` to 0.5, that of
+   `customers` too.
+4. Set stops per tour and trip length as [targets](calibration.qmd#targets), from the closest survey that you can find.
+5. Fit the rates to classified counts, with some sites kept out.
+6. Run scenarios with low and high values of what you borrowed, and report the range.
 
 The poorer the data, the less a tour model can add to a gravity model on the same zones. Run one beside it, and be clear
 about which of your values are measured and which are borrowed.

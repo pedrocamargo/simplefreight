@@ -1,33 +1,98 @@
 # Every value here is made up: none is estimated, calibrated or taken from a source.
 seed: 1
 zones: {database: ../project_database.sqlite, table: zones}
+firms: firms.csv
+households: households.csv
+persons: persons.csv
 periods: {early: [3, 6], am1: [6, 7], am2: [7, 8], am3: [8, 9], midday: [9, 15], pm1: [15, 16], pm2: [16, 19], night: [19, 3]}
-classes: [lcv, rigid]
+
+# What firms have, by industry and size: a firm of `industrial` with 9 jobs has 0.6 * 9 ** 0.5 = 1.8 vans on average
+classes:
+  lcv: # vans and utes
+    vehicles: {industrial: 0.6, service: 0.25, other: 0.4, retail: 0.1, office: 0.05}
+    jobs_power: 0.5
+    even: 0.5 # below 1, fewer firms have more of them
+    electric: 0.1
+    max_hours: 12 # the whole day of a van
+    range: 150
+    kwh_per_km: 0.25
+    charger_kw: 7
+  rigid: # rigid trucks
+    vehicles: {industrial: 0.12, retail: 0.08}
+    jobs_power: 0.5
+    electric: 0.05
+    tours_a_day: 1.3 # of a truck that goes out
+    max_hours: 10 # its whole day
+    range: 120
+    kwh_per_km: 0.9
+    charger_kw: 50
+  car: # those of gig workers
+    electric: 0.1
+    kwh_per_km: 0.2
+    charger_kw: 7
+
 segments:
-  trades: # electricians, plumbers, cleaners: utes and vans, half of them kept at home overnight
+  trades: # builders, electricians and plumbers, whose drivers keep half of the vans at home overnight
+    chain: services
     class: lcv
-    tour: sequential
-    vehicle_days: {emp_industrial: 0.04, emp_service: 0.08, emp_other: 0.3}
+    goes_out: {industrial: 0.7, other: 0.6}
     start_hours: {6: 0.3, 7: 0.5, 8: 0.2}
-    driver_home: {start: 0.5, end: 0.5, size: {households: 1}, time: -0.05}
-    next_stop: {size: {households: 1, emp_retail: 0.5, emp_service: 0.5}, time: -0.15, time_to_end: -0.05, charge: -0.1}
+    driver_home: {start: 0.5, end: 0.5, time: -0.05}
+    customers:
+      households: {constant: 1}
+      firms: {retail: 1, service: 1, office: 1}
+      jobs_power: 0.5
+      time: -0.15
+      time_to_end: -0.05
+      charge: -0.1
     go_on: {constant: 1.8, hours: -0.35}
     stop_minutes: 50
-  parcels: # couriers, from their depots
+  care: # nurses and carers who visit homes
+    chain: services
     class: lcv
-    tour: planned
-    stops: {emp_other: 3}
-    start_hours: {7: 0.4, 8: 0.6}
-    next_stop: {size: {households: 1, emp_retail: 1, emp_office: 1}, time: -0.03}
-    max_stops: 60
-    max_hours: 8
-    stop_minutes: 4
-  deliveries: # goods to shops and other businesses, by rigid truck
-    class: rigid
-    tour: planned
-    stops: {emp_industrial: 0.03, emp_retail: 0.05}
+    goes_out: {service: 0.5}
+    start_hours: {7: 0.3, 8: 0.4, 9: 0.2, 13: 0.1}
+    customers: {households: {persons: 1}, time: -0.15, time_to_end: -0.05, charge: -0.1}
+    go_on: {constant: 2.5, hours: -0.35}
+    stop_minutes: 35
+  deliveries: # goods to shops and other firms
+    chain: goods
+    vehicles: [rigid] # in order of preference: with [rigid, lcv], vans of the same firms could bring them too
+    receives: {firms: {retail: 0.45, service: 0.1, industrial: 0.15}, jobs_power: 0.5}
+    suppliers: {firms: {industrial: 1, retail: 0.4}, vehicles_power: 0.7, time: -0.03}
     start_hours: {4: 0.1, 5: 0.3, 6: 0.4, 10: 0.2}
-    next_stop: {size: {emp_retail: 1, emp_service: 0.2, emp_industrial: 0.1}, time: -0.03}
-    max_stops: 10
+    max_stops: {2: 0.3, 5: 0.3, 10: 0.4} # each firm has its own
     max_hours: 9
     stop_minutes: 25
+  parcels: # to homes and firms, from the depots of two carriers
+    chain: parcels
+    class: lcv
+    parcels:
+      households: {constant: 0.1, persons: 0.05, income: 1.0e-06}
+      firms: {retail: 0.3, service: 0.2, office: 0.5, industrial: 0.2, other: 0.2}
+      jobs_power: 0.5
+    carriers: {depot_post: 0.6, depot_express: 0.4}
+    start_hours: {7: 0.4, 8: 0.6}
+    max_stops: 80
+    max_hours: 8
+    stop_minutes: 3
+  gig: # people with a car of their own, who take part of the parcels of one carrier before its vans
+    chain: gig
+    class: car
+    works_for: parcels
+    carriers: [depot_express]
+    workers:
+      number: 10
+      time: -0.1 # more likely near the depot
+      where: {cars: {min: 1}, age: {min: 18, max: 64}, worker: [0, 2]} # with no other job, or part time
+    start_hours: {9: 0.4, 17: 0.6}
+    max_stops: 25
+    max_hours: 4
+    stop_minutes: 4
+
+# Where vehicles are not allowed, and what they pay. Take out the # to try them
+# bans:
+#   centre: {zones: [4, 31], vehicles: [rigid], periods: [am2, am3]}
+#   clean_air: {zones: [6, 7], vehicles: [lcv, rigid], fuel: combustion}
+# charges:
+#   cordon: {zones: [4, 6, 7, 31], vehicles: [lcv], price: 15}

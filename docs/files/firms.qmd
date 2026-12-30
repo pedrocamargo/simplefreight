@@ -1,0 +1,38 @@
+---
+title: "Firms"
+description: "The list of firms, column by column."
+jupyter: python3
+execute:
+  echo: false
+---
+
+A `.csv` or `.parquet` file, named by `firms` in the [settings](settings.qmd), with a row for each firm. A firm is a
+workplace, so a chain has a row for each of its shops ([concept](../concepts/firms.qmd#firms)).
+
+| Column | Meaning |
+| --- | --- |
+| `firm_id` | a whole number that is not repeated; it keeps the draws of a firm in scenarios |
+| `zone_id` | a zone of the [zones](zones.qmd) |
+| `industry` | a name, as the settings use it |
+| `jobs` | its jobs, 0 or more; a firm of its owner alone has 1 |
+| the name of a class, optional | the vehicles that the firm [is known to have](../concepts/firms.qmd#vehicles); empty where not known |
+| any name, optional | the share of its vehicles that is electric, for the [`electric`](settings.qmd#classes) of a class |
+
+| any name, optional | another measure of its size, such as its floor area, for the [`powers`](settings.qmd#powers) of vehicles, deliveries and customers |
+
+Columns that the settings don't name are left alone. [`synthesise_firms`](../synthesis/index.qmd) makes the first four,
+and [`synthesise_variable`](../synthesis/variables.qmd) any other measure.
+
+Those of the example, made up from the jobs of its zones:
+
+```{python}
+from _model import FREIGHT
+import pandas as pd
+
+firms = pd.read_csv(FREIGHT / "firms.csv")
+firms.head()
+```
+
+```{python}
+firms.groupby("industry").jobs.agg(firms="size", jobs="sum", mean="mean", largest="max").round(1)
+```
