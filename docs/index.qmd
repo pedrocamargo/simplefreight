@@ -43,8 +43,9 @@ in C++ with OpenMP is fast on modest computers. It is designed to work with
 
 ::: {.callout-warning}
 ## No default parameters
-simplefreight comes with no parameters. Every value on this site, those of the example model included, is made up to
-show how the model works. [Data](concepts/data.qmd) says where to get yours.
+simplefreight comes with no parameters. The settings on this site, those of the example model included, have values made up
+to show how the model works. Only the [guide to moto-couriers](examples/moto_couriers.qmd) has some from real data, São
+Paulo's goods survey of 2015–16, beside its own assumptions. [Data](concepts/data.qmd) says where to get yours.
 :::
 
 ## Five chains of decisions
