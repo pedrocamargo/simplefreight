@@ -1,13 +1,13 @@
 ---
 title: "Synthetic firms"
-description: "A region's firms, by zone, industry and jobs, from a business register or from a few totals."
+description: "The list of firms that the model starts from: by zone, industry and jobs, from a register or a few totals."
 ---
 
-Jobs alone say little about how many vehicles a place needs. A hundred jobs in one factory and a hundred jobs in thirty
-shops don't get the same deliveries, because shipments get larger with the flow of goods and not only more frequent
-[@combes2012]. So the rates of a model are better per firm and size than per job, if you have the firms.
+The model starts from a [list of firms](../concepts/firms.qmd), as jobs alone say little about how many vehicles a place
+needs. A hundred jobs in one factory and a hundred jobs in thirty shops don't get the same deliveries, because shipments
+get larger with the flow of goods and not only more frequent [@combes2012].
 
-Few places publish them. [](`~simplefreight.synthesis.synthesise_firms`) makes them from the tables that you have. It is
+Few places publish such a list. [](`~simplefreight.synthesis.synthesise_firms`) makes them from the tables that you have. It is
 the counterpart of simpletour's [synthetic
 populations](https://pedrocamargo.github.io/simpletour/synthesis/index.html), and needs no sample of real firms:
 
@@ -18,7 +18,7 @@ firms = synthesise_firms(jobs, sizes=sizes, firms=number_of_firms)
 ```
 
 The result has a row per firm: `firm_id`, `zone_id`, `industry` and `jobs`. A firm here is a workplace, so a chain has
-one for each of its shops.
+one for each of its shops. [Floor area](variables.qmd) and other measures can be added to it.
 
 ## What you need {#levels}
 
@@ -38,11 +38,24 @@ firms in a similar region. Every table that you add makes the result better:
 
 - **`jobs` and `firms`** are tables with a column per industry. Name their index `zone_id` or `area_id`. A Series by
   industry is for the whole region.
-- **`sizes`** counts firms by size band, with a column per band named by its fewest jobs: `1, 5, 10, 20, 50`. Any bands
-  will do, if at least three have firms. Only the shares matter, so you may borrow them.
+- **`sizes`** counts firms by size band, with a column per band named by its fewest jobs: `1, 5, 10, 20, 50`. Its index
+  is the industry, or `area_id` and industry, and a Series by band is for all industries. Any bands will do, if at least
+  three have firms. Only the shares matter, so you may borrow them.
 - **`attraction`** is any measure of the zones: floor area, points of interest, all jobs or, for want of better,
   population. It may have a column per industry.
 - **Industries** are yours: as many as your tables share, or one for all.
+
+In an AequilibraE project, keep the tables by zone as columns of its [`zones` table](../files/zones.qmd#in-the-projects-database),
+and read them from there:
+
+```python
+import sqlite3
+from contextlib import closing
+
+with closing(sqlite3.connect("project_database.sqlite")) as connection:
+    zones = pd.read_sql("SELECT zone_id, jobs_retail, jobs_industrial FROM zones", connection, index_col="zone_id")
+jobs = zones.rename(columns=lambda name: name.removeprefix("jobs_"))
+```
 
 Count a firm without employees as a firm of one job, and that job in `jobs`. They are often most of the firms
 in construction and services, and many registers leave them out.
@@ -106,7 +119,7 @@ trouble if your tables have them:
 - warehouses, shops and offices of the same industry, as industries of their own;
 - firms without employees, as the size of one job.
 
-Density matters too, but it belongs to the [zones](../concepts/data.qmd#zones).
+Density matters too, but the model has it already, in the times between the zones.
 
 ## How it works {#method}
 
@@ -146,13 +159,16 @@ A region of 370,000 firms and 4,000 zones takes about 7 seconds with firms by zo
 
 ## In the model {#model}
 
-The [rates and sizes](../files/settings.qmd#segments) of a model read zone columns, so turn the firms into columns:
-their number, their jobs, or a power of the jobs that you estimated.
+Write the list beside the settings and name it there. Its industries are those that the settings use:
 
 ```python
-firms["size"] = firms["jobs"] ** 0.5  # an example: estimate yours
-columns = firms.pivot_table(index="zone_id", columns="industry", values="size", aggfunc="sum", fill_value=0)
+firms.to_csv("freight/firms.csv", index=False)
 ```
 
-Keep the columns in the `zones` table of the project's database, and name them in the settings. The
-[example](../examples/synthetic_firms.ipynb) does it from start to end.
+```yaml
+firms: firms.csv
+```
+
+How vehicles, deliveries and customers grow with the size of a firm is a setting, the
+[`jobs_power`](../concepts/firms.qmd#size). The [example](../examples/synthetic_firms.ipynb) goes from the jobs of a
+town to a simulated day.

@@ -1,0 +1,109 @@
+---
+title: "Parcel depots"
+description: "The depots of parcel carriers and the zones that each serves, from a list or from their number."
+---
+
+A parcel carrier has a few depots, and each sends out many vans to an area of its own. So both the depots and their
+areas decide how far the vans drive. [Synthetic firms](index.qmd) don't give them: a firm's zone follows its jobs, and a
+depot's follows the parcels.
+
+[](`~simplefreight.synthesis.synthesise_depots`) gives each zone the depot that serves it, for each carrier:
+
+```python
+from simplefreight.synthesis import synthesise_depots
+
+number = {"post": 12, "express": 3}
+territories = synthesise_depots(parcels, free_flow, number=number, sites=industrial_zones)
+```
+
+The result has a row per zone and a column per carrier, with the `zone_id` of the depot. Its different values are the
+depots.
+
+Ordinary warehouses are firms: give warehousing an industry of its own in
+[`synthesise_firms`](`~simplefreight.synthesis.synthesise_firms`).
+
+## What you need {#inputs}
+
+| You have | Give |
+| --- | --- |
+| all the depots of a carrier | `known` |
+| some of them, and how many there are | `known` and `number` |
+| only how many there are | `number` |
+
+- **`parcels`** by zone may be anything in proportion to them, such as households plus a part of the jobs.
+- **`free_flow`** is the skim that the model takes: an AequilibraE matrix with the core `time`.
+- **`sites`** are the zones that a depot may be in. In our test, 90% of the depots of express carriers were in the quarter
+  of the zones with most industrial jobs.
+
+**List the real depots if you can.** A city has few, and carriers' sites, business registers and maps show most of them.
+Synthetic ones are for the places where nobody has the list, and for scenarios.
+
+**The number matters.** We tried to guess it from the population and the depots that a carrier has elsewhere. The guess
+was off by a third for express carriers, and by 16% for the post.
+
+## How good they are {#error}
+
+We hid the 115 depots of four carriers in the region of Lyon, which has 3,500 zones, and made them again. The table has
+the km of all vans in a day, over those with the real depots. The parcels, 100 stops a tour and 2 minutes a stop are made
+up, and the real depots serve the zones that are nearest to them, as nobody publishes their areas.
+
+| | Post, 84 depots | Express, 13 | Express, 13 | Pick-up points, 5 |
+| --- | ---: | ---: | ---: | ---: |
+| `synthesise_depots` | 0.98 | 0.92 | 0.93 | 0.94 |
+| depots drawn by industrial jobs, mean of two draws | 1.08 | 1.08 | 1.10 | 1.37 |
+| real depots without territories | 1.20 | 1.28 | 1.28 | 1.19 |
+
+- **Territories matter more than the exact places.** Without them, vans from the real depots drive 19 to 28% too far, as
+  40 to 49% of the stops are in the area of another depot of the carrier. Synthetic depots with territories are 2 to 8%
+  short.
+- **It holds elsewhere.** In 37 networks of the 11 other regions of mainland France, the distance to the depot was off by
+  35%, against 74% for depots drawn by jobs. The rule was better in 36 of them.
+- **The depots are a little too good.** The way from the depot to the area is about 15% shorter than from the real ones,
+  as no carrier has the best places.
+
+The depots are from [Insee's
+Sirene](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret)
+(December 2026). We have no test outside France.
+
+## How it works {#method}
+
+The depots $D$ of a carrier are the sites that keep this sum over the zones least, with the parcels $p_j$ and the minutes
+$t_{dj}$ from a depot to a zone:
+
+$$\sum_j p_j \sqrt{\min_{d \in D} t_{dj}}$$
+
+This is the $p$-median problem of facility location, solved as usual by exchange [@teitz1968]: depots are added one by
+one, and then moved one at a time for as long as a move helps. The square root is ours. It cares less for the farthest
+zones, and so has more depots where parcels are dense, as real carriers do. Known depots never move.
+
+Nothing is drawn, so there is no seed and no noise. 150 depots in a city of 4,000 zones take under a second.
+
+## In the model {#model}
+
+Put the columns in the `zones` table of the project's database, and name them as the
+[`carriers`](../files/settings.qmd#parcels) of a segment of parcels, with the share of each:
+
+```yaml
+segments:
+  parcels:
+    chain: parcels
+    class: lcv
+    parcels: # stops a day at each
+      households: {persons: 0.05}
+      firms: {retail: 0.3, office: 0.5}
+      jobs_power: 0.5
+    carriers: {post: 0.7, express: 0.3}
+    start_hours: {8: 1}
+    max_stops: 100
+    max_hours: 9
+    stop_minutes: 3
+```
+
+The [tours](../concepts/parcels.qmd) of each depot then stay in its area. The
+[example](../examples/parcel_depots.ipynb) does it from start to end.
+
+For a scenario with more depots, give those of the base as `known` and a higher `number`: the new ones go where they save
+most.
+
+The trucks that bring the parcels to the depots are goods deliveries. To have them, add the depots to the firms with an
+industry of their own, and give that industry a weight among the `customers` of a segment of goods.

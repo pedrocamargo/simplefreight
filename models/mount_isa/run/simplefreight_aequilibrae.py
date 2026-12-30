@@ -1,4 +1,4 @@
-"""Running simplefreight in an AequilibraE project: skims, vehicle tours and their assignment.
+"""Running simplefreight in an AequilibraE project: skims, vehicles, their tours and the assignment.
 
 This module is the example's, not simplefreight's: copy it into the project's `run` folder and adapt it.
 `run/__init__.py` imports `freight_model` and `calibrate`, and `parameters.yml` lists them under `run`.
@@ -13,7 +13,8 @@ the cars.
 
 A run writes, in the folder of the project:
 
-- `demand_results/`: `vehicle_tours.parquet`, `vehicle_trips.parquet` and `vehicle_summary.parquet`;
+- `demand_results/`: `vehicles.parquet`, `vehicle_tours.parquet`, `vehicle_trips.parquet`, `vehicle_summary.parquet`
+  and, if there are stops that nobody makes, `vehicle_undone.parquet`;
 - `matrices/`: the trips of every period by class, in OMX: `freight_<period>`;
 - the results database: the vehicles by link, class and direction: `freight_<period>`.
 """

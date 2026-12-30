@@ -13,8 +13,8 @@ sys.path.insert(0, "files")
 from _model import code, excerpt
 ```
 
-simplefreight takes skims and gives trips. The usual place for it is an [AequilibraE](https://www.aequilibrae.com)
-project, which holds the network, the zones, and the code that runs the model.
+simplefreight takes the lists of firms and households and the skims, and gives trips. The usual place for it is an
+[AequilibraE](https://www.aequilibrae.com) project, which holds the network, the zones, and the code that runs the model.
 
 ## The project folder
 
@@ -22,7 +22,7 @@ That of the example model of Mount Isa ([download](downloads/mount_isa.7z)):
 
 ```text
 mount_isa/                               the AequilibraE project
-├── project_database.sqlite              network, centroids and the zones with their totals
+├── project_database.sqlite              network, centroids and the zones, with the parcel depots that serve them
 ├── results_database.sqlite              assignment results, written by a run
 ├── parameters.yml                       AequilibraE's parameters; `run` lists the model's functions
 ├── run/
@@ -30,8 +30,11 @@ mount_isa/                               the AequilibraE project
 │   └── simplefreight_aequilibrae.py     the run module: skims, tours and assignment
 ├── freight/
 │   ├── settings.yml                     periods, vehicle classes and segments
+│   ├── firms.csv                        a row for each firm
+│   ├── households.csv                   a row for each household
+│   ├── persons.csv                      a row for each person of these, for gig workers
 │   └── targets.csv                      the targets of the calibration
-├── demand_results/                      tours, trips and summary, written by a run
+├── demand_results/                      vehicles, tours, trips and summary, written by a run
 ├── matrices/                            trip matrices, written by a run
 └── README.md                            sources and licences of the data
 ```
@@ -89,8 +92,8 @@ The [full run](examples/aequilibrae_project.ipynb) example shows what it prints 
 ## Beside simpletour {#simpletour}
 
 [simpletour](https://pedrocamargo.github.io/simpletour/) models the residents, and simplefreight the commercial vehicles.
-In one AequilibraE project they share the zones, the periods and the assignment. In each iteration of simpletour's feedback
-loop:
+In one AequilibraE project they share the households, the zones, the periods and the assignment: name simpletour's file
+of households in the freight settings. In each iteration of simpletour's feedback loop:
 
 ```{mermaid}
 flowchart LR
@@ -129,18 +132,18 @@ counted twice.
 ## Your own model {#your-own-model}
 
 1. **The project**: network, zones and centroids in AequilibraE.
-2. **The zone table**: jobs by industry, households and the other totals that the rates need ([zones](files/zones.qmd),
-   [data](concepts/data.qmd)).
-3. **Settings**: start with one segment for each vehicle class ([settings](files/settings.qmd)), and look at them with
+2. **The lists**: [firms](synthesis/index.qmd), from a register or from the totals that you have; the households of the
+   residents' model; and the [parcel depots](synthesis/depots.qmd) ([data](concepts/data.qmd)).
+3. **Settings**: start with one segment for each chain ([settings](files/settings.qmd)), and look at them with
    [Explore](explore/index.qmd).
 4. **The run module**: copy the example's `run/` folder and list its functions in `parameters.yml`, or add the freight
    model to the loop that you have.
 5. **Calibration**: totals first, then counts ([calibration](concepts/calibration.qmd)).
-6. **Scenarios**: other zones, skims or [zone rules](files/zone-rules.qmd), with the same seed.
+6. **Scenarios**: other firms, skims, electric shares, [bans or charges](files/settings.qmd#bans), with the same seed.
 
 ## Without a project {#without-a-project}
 
-The model needs only zones and skims:
+The model needs only its files and skims:
 
 ```python
 from aequilibrae.matrix import AequilibraeMatrix

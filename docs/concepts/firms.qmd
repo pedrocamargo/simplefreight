@@ -1,0 +1,136 @@
+---
+title: "Firms, households and vehicles"
+description: "The lists that the model starts from, and the vehicles that each firm has, by type and fuel."
+jupyter: python3
+execute:
+  echo: false
+---
+
+## Firms {#firms}
+
+A firm is a **workplace**: a shop, a depot, the yard of a builder. A chain has one row for each of its shops. Each has a
+zone, an industry and its jobs. The [file](../files/firms.qmd) may say more, such as the vans that you know a firm to
+have.
+
+If you have no list, [make one](../synthesis/index.qmd) from a business register, from tables by zone, or from regional
+totals and the sizes of firms elsewhere.
+
+Firms have three parts in the model:
+
+- they **own vehicles**, and send them out to customers or with deliveries;
+- they **get deliveries and parcels**;
+- they are the **customers** of services.
+
+## Households {#households}
+
+A household has a zone and any numbers that you want decisions to depend on, such as its people, income or cars. Those of
+simpletour, PopulationSim and similar tools [fit as they are](../files/households.qmd).
+
+Households get parcels, are customers of services such as builders and carers, or of deliveries, and are where [drivers
+live](services.qmd#driver-home). A model without any of these needs no households.
+
+A list of their **[persons](../files/households.qmd#persons)** is optional. It says who may be a [gig
+worker](gig.qmd#workers), such as by occupation and age.
+
+## Parcel depots {#depots}
+
+A carrier of parcels has a few depots, and each serves an area of its own. They are columns of the zones: for each
+carrier, the depot that serves the zone. List the real ones, or [place them](../synthesis/depots.qmd) if you only know
+how many there are.
+
+## The vehicles of a firm {#vehicles}
+
+The first decision of a firm is how many vehicles of each class it has. On average, firm $f$ of industry $k$ with $n$
+jobs has
+
+$$
+v_f = r_k \, n^{p}
+$$
+
+with $r_k$ the level of its industry in `vehicles`, and $p$ the `jobs_power` of the class.
+
+[]{#size}**The power carries the size of firms.** With 1, vehicles grow with the jobs, and a list of firms adds nothing
+to a rate per job. With 0.5, a firm of 100 jobs has ten times the vehicles of a firm of one job, and not a hundred. So 100
+jobs in thirty shops have more vehicles than 100 jobs in one factory. Deliveries, customers and parcels have a
+`jobs_power` of their own, and each can have one [for each industry](../files/settings.qmd#powers).
+
+[]{#variables}**Floor area, or anything else you know of a firm.** Jobs say little about a warehouse with ten people. Any
+other column of the firms can come in with a power of its own, wherever the jobs do, and in the choice of the
+[supplier](goods.qmd#suppliers) too:
+
+$$
+v_f = r_k \, n^{p} \, a^{q}
+$$
+
+with $a$ the floor area, for example, and $q$ its value in `powers`. In Belo Horizonte, floor
+area explained the deliveries of restaurants and small markets better than employees did, and those of supermarkets
+about as well [@oliveira2016]. With 0 as the `jobs_power`, only the
+floor area counts. If you don't have it for every firm, [make it](../synthesis/variables.qmd) from totals or from the area
+for each job.
+
+```{python}
+import sys
+
+sys.path.insert(0, "../files")
+import matplotlib.pyplot as plt
+import numpy as np
+from _model import COLORS, settings
+
+lcv = settings()["classes"]["lcv"]
+jobs = np.linspace(1, 100, 200)
+fig, ax = plt.subplots(figsize=(7, 3), layout="constrained")
+for (industry, level), color in zip(list(lcv["vehicles"].items())[:3], COLORS, strict=True):
+    vans = level * jobs ** lcv["jobs_power"]
+    ax.plot(jobs, vans, color=color, linewidth=2)
+    ax.annotate(industry, (jobs[-1], vans[-1]), xytext=(5, 0), textcoords="offset points", va="center")
+ax.set(xlabel="Jobs of the firm", ylabel="Vans, on average", xlim=(0, 100), ylim=(0, None),
+       title=f"lcv of the example model, jobs_power {lcv['jobs_power']}")
+ax.spines[["top", "right"]].set_visible(False)
+```
+
+**A few firms have many.** Real fleets are uneven: most firms have no truck, and some have twenty. With `even`, a vehicle
+either gets an owner of its own, in proportion to $v_f$, or goes to the owner of one drawn before:
+
+| `even` | 0.03 | 0.05 | 0.1 | 0.25 | 0.5 | 1 | 2 | 10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Vehicles drawn an owner of their own | 11% | 15% | 24% | 40% | 55% | 69% | 81% | 95% |
+| Vehicles of a firm that has any, if they are rare | 9.4 | 6.6 | 4.2 | 2.5 | 1.8 | 1.4 | 1.2 | 1.0 |
+
+So a survey that says how many trucks a firm with trucks has gives you `even`. The averages $v_f$ stay the same with any
+value. Where most firms have some vehicles, two draws often meet at the same firm, and a firm with any has more than in
+the table.
+
+[]{#zones}**From averages to vehicles.** A zone has as many vehicles as its firms should have together, rounded up or
+down, and only who owns them is left to chance. In our test, letting each firm draw its own number put the vans of a zone
+off by 28%.
+
+Rare vehicles in few hands can't be spread that well: a zone that should have 0.3 of a truck would need an owner of its
+own whenever it gets one. So zones that should have fewer than five owners share out their vehicles together with those
+next to them in the list. Their total is right, and one of them can have many while its neighbours have none.
+
+**Known vehicles.** A column of the firms with the name of a class gives the vehicles that a firm has. Very large fleets
+are rare, and draws seldom make them, so list those that you know. Firms with an empty cell get theirs from the
+settings.
+
+**Banned vehicles.** A firm draws no vehicle that is [banned in its zone](policies.qmd#own) all day. One that the list gives
+it stops the model before the run.
+
+**Too few vehicles.** Where firms have too few trucks for the day's deliveries, their fleets can [grow](goods.qmd#too-few), if
+you let them. Parcel depots always have as many vans as their parcels need.
+
+The vehicles of a firm are the same in every run and period, whether they go out or not. All of them are in
+[`model.vehicles`](../files/outputs.qmd#vehicles).
+
+## Electric vehicles {#electric}
+
+`electric` is the share of a class that is electric: a number, or a column of the firms with a share for each. The
+second lets large firms, or one industry, go first.
+
+Each zone gets its share as closely as whole vehicles allow. A higher share in a scenario converts more vehicles and
+leaves the others as they are, electric ones included.
+
+**Who has them matters.** Two cities with the same share can react to a ban in different ways: if each firm has some
+electric vans, they do the work inside, and if a few firms have them all, the others can't. The model needs that from
+you. It doesn't predict which firms buy one.
+
+The vans of parcel depots follow the parcels ([parcels](parcels.qmd#vans)), and may have an electric share of their own.

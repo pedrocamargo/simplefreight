@@ -1,8 +1,8 @@
 # %% [raw]
 # ---
 # title: "Synthetic firms"
-# description: "The firms of a town from its jobs and a table of sizes, and the zone columns that the model reads."
-# categories: [Synthetic firms]
+# description: "The firms of a town from its jobs and a table of sizes, their floor area, and a simulated day."
+# categories: [Lists]
 # order: 1
 # ---
 
@@ -20,9 +20,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import yaml
 from aequilibrae.project.project import Project
-from maps import zone_map
 
-from simplefreight.synthesis import synthesise_firms
+from simplefreight.synthesis import synthesise_firms, synthesise_variable
 
 temporary = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # removed when the example ends
 root = Path(shutil.copytree("mount_isa", Path(temporary.name) / "mount_isa"))
@@ -69,30 +68,51 @@ firms = synthesise_firms(jobs, sizes=sizes, firms=number, known=mine)
 firms.groupby("industry").jobs.agg(["size", "sum", "mean", "max"]).round(1)
 
 # %% [markdown]
-# ## Columns for the model
+# ## Their floor area
 #
-# The model reads zone columns. Say that a shop's deliveries grow with the square root of its jobs: many small shops get
-# more of them than a large one with as many jobs. The column goes into the `zones` table of the project, with its
-# description.
+# [`synthesise_variable`](`simplefreight.synthesis.synthesise_variable`) gives each firm [another measure of its
+# size](../synthesis/variables.qmd). Here it is the floor area, from the m² for each job of an industry. Say that the
+# zone with most shops has 60,000 m² in all, which is known. All of these are made up.
 
 # %%
-shops = firms[firms.industry == "retail"]
-zones["shop_size"] = (shops.jobs**0.5).groupby(shops.zone_id).sum().reindex(zones.index, fill_value=0)
-project.tables.zones.fields.add("shop_size", "Sum of the square roots of the jobs of the shops", "REAL")
-with project.db_connection as connection:
-    connection.executemany(
-        "UPDATE zones SET shop_size = ? WHERE zone_id = ?", [(size, zone) for zone, size in zones.shop_size.items()]
-    )
+per_job = {"retail": 35, "service": 20, "industrial": 90}
+centre = jobs.retail.idxmax()
+area = pd.Series({centre: 60_000}).rename_axis("zone_id")
+firms = synthesise_variable(firms, "floor_area", per_job=per_job, totals=area, power=0.9, spread=0.4)
+firms[firms.zone_id == centre].floor_area.sum().round()
+
+# %%
+firms.groupby("industry")[["jobs", "floor_area"]].agg(["sum", "median"]).round()
 
 # %% [markdown]
-# The settings then name it. Here the deliveries choose their stops by it instead of by the retail jobs:
+# ## In the model
+#
+# The list goes beside the settings, which name it. These firms have three industries and the example's settings five,
+# so the settings here drop the other two. Deliveries grow with the floor area instead of the jobs, and the values of
+# `firms` are for 1 m²:
 
 # %%
+firms.to_csv(root / "freight" / "firms.csv", index=False)
 path = root / "freight" / "settings.yml"
 settings = yaml.safe_load(path.read_text(encoding="utf-8"))
-size = settings["segments"]["deliveries"]["next_stop"]["size"]
-del size["emp_retail"]
-size["shop_size"] = 3.4  # so that the shops of the town keep their part of the stops
+
+
+def without(section: dict) -> None:
+    """Leave out the industries that no firm has, at any depth"""
+    for key in [key for key in section if key in ("office", "other")]:
+        del section[key]
+    for part in section.values():
+        if isinstance(part, dict):
+            without(part)
+
+
+without(settings["classes"])
+without(settings["segments"])
+settings["segments"]["deliveries"]["receives"] = {
+    "firms": {"retail": 0.05, "service": 0.02, "industrial": 0.02},
+    "jobs_power": 0,
+    "powers": {"floor_area": 0.5},
+}
 path.write_text(yaml.safe_dump(settings, sort_keys=False), encoding="utf-8")
 
 model = project.run["freight_model"]()
@@ -100,11 +120,28 @@ project.close()
 model.totals().round(1)
 
 # %% [markdown]
-# The two zones with most of the retail jobs have large shops, so their part of the size is smaller than of the jobs:
+# ## Vehicles by size of firm
+#
+# The vehicles of a firm grow with the square root of its jobs here. So the many small firms have more of them than
+# their part of the jobs:
 
 # %%
-shares = 100 * zones[["emp_retail", "shop_size"]] / zones[["emp_retail", "shop_size"]].sum()
-style = {"cmap": "Blues", "vmin": 0, "vmax": shares.max().max(), "edgecolor": "#939faa", "linewidth": 0.4}
-fig, axes = plt.subplots(1, 2, figsize=(9, 4.5), layout="constrained")
-for ax, column, title in zip(axes, shares, ("Retail jobs", "Size of the shops"), strict=True):
-    zone_map(ax, root, zones.index.to_numpy(), shares[column].to_numpy(), f"{title}, % of the town", **style)
+bands = pd.cut(
+    firms.jobs, [0, 4, 9, 19, 49, 99, float("inf")], labels=["1–4", "5–9", "10–19", "20–49", "50–99", "100+"]
+)
+vehicles = model.vehicles[model.vehicles.firm_id >= 0]
+owner = bands.set_axis(firms.firm_id)
+shares = pd.DataFrame(
+    {
+        "firms": firms.groupby(bands, observed=False).size(),
+        "jobs": firms.groupby(bands, observed=False).jobs.sum(),
+        "vehicles": vehicles.groupby(vehicles.firm_id.map(owner), observed=False).size(),
+    }
+)
+shares = 100 * shares / shares.sum()
+fig, ax = plt.subplots(figsize=(8, 3.2), layout="constrained")
+shares.plot.bar(ax=ax, color=["#939faa", "#257de0", "#f47230"], width=0.75, edgecolor="white")
+ax.set(xlabel="Jobs of the firm", ylabel="% of the town")
+ax.tick_params(axis="x", rotation=0)
+ax.legend(frameon=False)
+ax.spines[["top", "right"]].set_visible(False)

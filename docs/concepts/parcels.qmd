@@ -1,0 +1,56 @@
+---
+title: "Parcels"
+description: "The parcels that each household and firm gets, the carriers and depots that bring them, and the vans that it takes."
+---
+
+Parcels start with who gets them. The vans of the carriers follow. People with their own cars can bring part of them:
+these [gig workers](gig.qmd) are a chain of their own, and take their parcels before the vans.
+
+```{mermaid}
+flowchart LR
+  H[("Households<br/>and firms")] --> A["1. Parcels that<br/>each gets today"] --> B["2. Carrier, and the<br/>depot that serves<br/>the zone"]
+  B --> C["3. The depot's vans,<br/>and which are<br/>electric"] --> D["4. Join them<br/>into tours"] --> E["5. Start hours<br/>and vans"] --> T["Tours"]
+  R[("Restrictions")] --> D & E
+```
+
+## Who gets a parcel {#parcels}
+
+`parcels` has the stops a day, on average, in vans and by gig workers together:
+
+- at a **household**, the sum of its columns times their values, such as 0.1 for all, 0.05 for each person and some for
+  its income;
+- at a **firm**, the value of its industry times its jobs to the power `jobs_power`, or other measures of its
+  [size](firms.qmd#size).
+
+Each carrier has its [share](#carriers) of the parcels that the households and firms of a zone should get together,
+rounded up or down. Each parcel is then drawn a household or firm of the zone, in proportion to those averages. So who
+gets one today is left to chance, but hardly how many a zone gets.
+
+A value is of stops, not of parcels: two parcels for one door are one stop.
+
+## Carrier and depot {#carriers}
+
+`carriers` has the share of each carrier, by the column of the zones that names its depots. A carrier has a share of the
+parcels of every zone, and the depot that serves the zone brings them. Nothing is chosen here, as carriers give each depot
+an area of its own.
+
+[Parcel depots](../synthesis/depots.qmd) makes the columns, from the real depots or from their number. In our test, real
+depots without areas of their own gave 19 to 28% more km.
+
+## The vans {#vans}
+
+A depot has as many vans as its parcels take where all vans may go anywhere, without those of gig workers. The segment
+may have an `electric` share of its own, or a column of the zones with the share of each depot. Without it, the vans have
+the share of their class. Where that is a column of the firms, give the segment an `electric` of its own.
+
+## Tours and start hours {#tours}
+
+They are those of [goods deliveries](goods.qmd#savings), from the depot, for the vans that it has and with their
+[restrictions](policies.qmd). A van that is back in time takes the next tour. Parcels of a zone that is too far from the
+depot, or where none of its vans may go, are not delivered. They are in
+[`model.undone`](../files/outputs.qmd#undone).
+
+## What comes to the depots
+
+The trucks that bring the parcels to the depots are goods deliveries. Give the depots to the firms, as an industry of
+their own, for them to [receive](goods.qmd#deliveries) some.

@@ -6,17 +6,19 @@ execute:
   echo: false
 ---
 
-A freight model is a [settings file](settings.qmd) in YAML and the tables that it names, in Parquet, CSV or the
-project's database. These pages give the keys or columns of each, with their units and allowed values.
+A freight model is a [settings file](settings.qmd) in YAML, the lists of firms and households that it starts from, and a
+table of zones, in Parquet, CSV or the project's database. These pages give the keys or columns of each, with their units and allowed values.
 
 ## Input files
 
 | File | What it gives | Needed |
 | --- | --- | --- |
-| [`settings.yml`](settings.qmd) | periods, vehicle classes and segments, and where the zones are | yes |
-| [Zones](zones.qmd) | jobs, households and whatever else the rates and sizes name | yes |
+| [`settings.yml`](settings.qmd) | periods, vehicle classes, segments, [bans and charges](settings.qmd#bans), and where the rest is | yes |
+| [Firms](firms.qmd) | a row for each firm: zone, industry, jobs | yes |
+| [Households](households.qmd) | a row for each household: zone, people, income or what else you use | where parcels, customers, drivers' homes or gig workers are of households |
+| [Persons](households.qmd#persons) | a row for each person: household, occupation, age or what else you use | for gig workers with conditions on persons |
+| [Zones](zones.qmd) | the zones, and the parcel depots that serve them | yes |
 | [Skims](skims.qmd) | times and distances between zones, by period; given in Python, not in a file | yes |
-| [Zone rules](zone-rules.qmd) | closed zones and daily charges | no |
 | [Calibration targets](calibration-targets.qmd) | totals to meet | to calibrate |
 | [Counts](counts.qmd) | traffic counts, with the volumes of each segment there | to fit the rates to counts |
 
@@ -24,8 +26,10 @@ project's database. These pages give the keys or columns of each, with their uni
 
 | File | Content |
 | --- | --- |
-| [`vehicle_tours.parquet`](outputs.qmd#tours) | the vehicles of the day |
-| [`vehicle_trips.parquet`](outputs.qmd#trips) | their trips |
+| [`vehicles.parquet`](outputs.qmd#vehicles) | every vehicle, with the firm or depot that has it, its fuel and its day |
+| [`vehicle_tours.parquet`](outputs.qmd#tours) | their tours |
+| [`vehicle_trips.parquet`](outputs.qmd#trips) | their trips, with the firm or household at each stop |
+| [`vehicle_undone.parquet`](outputs.qmd#undone) | the stops that nobody makes, and why; only if there are some |
 | [`vehicle_summary.parquet`](outputs.qmd#summary) | tours, trips, km and charges by segment and period |
 
 ## The example model
@@ -41,7 +45,7 @@ from _model import code
 code("freight/settings.yml")
 ```
 
-[Explore your model](../explore/index.qmd) draws the steps of a model like this one and what its values do.
+[Explore your model](../explore/index.qmd) draws the chains of a model like this one and what its values do.
 
 ## Data and licences {#data-and-licences}
 

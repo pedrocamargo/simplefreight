@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -11,17 +12,22 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import yaml
 
-from simplefreight import _calibration
-from simplefreight._settings import ZoneRules, read_settings
-from simplefreight._simulation import Day, simulate
+from simplefreight import _calibration, _fleets
+from simplefreight._settings import read_settings
+from simplefreight._simulation import CUSTOMERS, REASONS, Day, carriers, simulate
 from simplefreight._skims import Skims
 
 if TYPE_CHECKING:
     from aequilibrae.matrix import AequilibraeMatrix
 
+logger = logging.getLogger(__name__)
+
 
 class FreightModel:
-    """Simulates a weekday of the commercial vehicles of a city, one vehicle-day at a time
+    """Simulates the commercial vehicles of a city on a weekday, from its firms and households
+
+    Each firm has vehicles, which go out to customers or take its deliveries to them, and each household and firm gets
+    parcels, from the depots of the carriers. The customers of every stop are members of the lists too.
 
     Parameters
     ----------
@@ -31,39 +37,75 @@ class FreightModel:
     Attributes
     ----------
     settings : Settings
-        The settings as read; `settings.segments` holds the sections of the segments, which can be changed between runs.
+        The settings as read; `settings.classes`, `settings.segments`, `settings.bans` and `settings.charges` hold the
+        sections of the file, whose values can be changed between runs.
     periods : tuple of Period
         Their `name`, and the clock hours of their `start` and `end`.
     zone_ids : np.ndarray
         int64[Z], sorted.
     skims : Skims
-        Takes the times and distances: `set_road` for each period and, for segments with planned tours or drivers'
-        homes, `set_free_flow`.
+        Takes the times and distances: `set_road` for each period and, for goods, parcels, gig workers and
+        drivers' homes, `set_free_flow`.
     """
 
     def __init__(self, settings: str | Path) -> None:
-        self.settings, self._zones, self._rules = read_settings(Path(settings))
+        self.settings, self._inputs = read_settings(Path(settings))
         self.periods = self.settings.periods
-        self.zone_ids = self._zones.ids
-        self.skims = Skims(self.settings, self._zones)
+        self.zone_ids = self._inputs.zones.ids
+        self.skims = Skims(self.settings, self._inputs.zones)
         self._day: Day | None = None
 
-    def set_zone_rules(self, rules: str | Path | pd.DataFrame | None) -> None:
-        """Replace the zone rules
-
-        Parameters
-        ----------
-        rules : str, Path, DataFrame or None
-            A row per zone and rule: `zone_id`, `class` and `period`, by name or `all`, and `closed`, 1 where vehicles
-            may not stop, or `daily_charge`, which a vehicle pays once a day. All the charged zones of a class are one
-            charging area. None removes the rules.
-        """
-        source = Path(rules) if isinstance(rules, str) else rules
-        self._rules = ZoneRules.read(source, self.settings, self._zones)
-
     def run(self) -> None:
-        """Simulate the day, which replaces that of the last run"""
-        self._day = simulate(self.settings, self._zones, self._rules, self.skims)
+        """Simulate the day, which replaces that of the last run
+
+        Before it, an error tells if a firm or depot has vehicles that the bans keep out of its own zone all day. After
+        it, warnings of the logger `simplefreight` tell if firms had too few vehicles for the deliveries: by how much
+        their fleets grew, where `max_growth` lets them, and how many deliveries still find none with time left.
+        """
+        self._inputs.set_rules(self.settings)
+        self._day = simulate(self.settings, self._inputs, self.skims)
+        self._warn_of_few_vehicles(self._day)
+
+    def _warn_of_few_vehicles(self, day: Day) -> None:
+        weight, of_firms = 1 / self.settings.replications, day.firm >= 0
+        for c, name in enumerate(self.settings.classes):
+            mine = of_firms & (day.vehicle_class == c)
+            n, added = mine.sum(), (mine & day.added).sum()
+            if added:
+                logger.warning(
+                    "firms have too few %s for their deliveries: the fleet is now %.2f times as large, with %.0f more",
+                    name,
+                    n / (n - added),
+                    added * weight,
+                )
+        short = (day.undone_reason == REASONS.index("vehicles")) & (day.undone_base < 0)
+        for s, name in enumerate(self.settings.segments):
+            if n := (short & (day.undone_segment == s)).sum():
+                logger.warning(
+                    "%.0f %s find no vehicle with time left; a larger max_growth of %s lets the fleets grow",
+                    n * weight,
+                    name,
+                    " or ".join(self.settings.classes_of(name)),
+                )
+        self._warn_of_gig_workers(day)
+
+    def _warn_of_gig_workers(self, day: Day) -> None:
+        weight, out = 1 / self.settings.replications, np.bincount(day.vehicle, minlength=len(day.base)) > 0
+        for c, name in enumerate(self.settings.classes):
+            of_class = [of for of in self.settings.segments.values() if of["chain"] == "gig" and of["class"] == name]
+            mine = (day.household >= 0) & (day.vehicle_class == c)
+            wanted, n, work = sum(of["workers"]["number"] for of in of_class), mine.sum(), (mine & out).sum()
+            if n * weight < wanted - 1:
+                logger.warning(
+                    "%.0f of the %.0f gig workers with a %s are too far from the depots, or banned there or at home",
+                    wanted - n * weight,
+                    wanted,
+                    name,
+                )
+            if work < n:
+                logger.warning(
+                    "%.0f of the %.0f gig workers with a %s get no parcels", (n - work) * weight, n * weight, name
+                )
 
     def _last(self) -> Day:
         if self._day is None:
@@ -71,25 +113,68 @@ class FreightModel:
         return self._day
 
     @property
-    def tours(self) -> pd.DataFrame:
-        """The tours of the last run, one per vehicle-day, with the column names of simpletour where they mean the same
+    def vehicles(self) -> pd.DataFrame:
+        """The vehicles of the last run, those that stay where they are included
 
-        `base_zone_id` is the zone that the vehicle belongs to and `number` its number there. In a segment with
-        sequential tours the two name the same vehicle in every run. The tour starts at `origin_id` and ends at
-        `end_zone_id`; `out_period` and `out_hour`, from 0 to 23, are those of the departure of its first trip, and
-        `ret_period` and `ret_hour` of its last. `start_time` and `end_time` are clock hours, above 24 after midnight.
-        `weight` is the number of vehicle-days that the row stands for, 1 without replications.
+        Those of firms have the `firm_id`, and those of parcel depots, -1 there and the `carrier`, the segment and the
+        column of the zones that names its depots. The cars of gig workers have the `carrier` that they work for, and
+        the `household_id` and `person_id` of the worker, -1 for the others and without a list of persons.
+        `base_zone_id` is the zone
+        of the firm, depot or home, and `number` tells the vehicles of a class of a firm or depot apart. A firm has the
+        same vehicles in every run, unless what the settings say of them changes. `electric` ones may stop in the zones
+        for them, and drive up to their range. Firms have the `added` ones only because the others were too few for the
+        deliveries, see `max_growth` in the settings.
+        `tours`, `stops`, `km` and `hours` are those of the day, and `weight` the number of vehicles that the row stands
+        for, 1 without replications.
         """
         day, ids = self._last(), self.zone_ids
-        first = np.flatnonzero(np.diff(day.tour, prepend=-1))
-        last = np.append(first[1:], len(day.tour)) - 1
+        n = len(day.base)
+
+        def total(values: np.ndarray) -> np.ndarray:
+            return np.bincount(day.vehicle, values, n)
+
+        names = [f"{segment}: {column}" for segment, column in carriers(self.settings)]
         return pd.DataFrame(
             {
-                "tour_id": np.arange(len(day.base)),
-                "segment": self._segment_names(day.segment),
-                "assignment_class": self._class_names(day.segment),
+                "vehicle_id": np.arange(n),
+                "assignment_class": pd.Categorical.from_codes(day.vehicle_class, list(self.settings.classes)),
+                "firm_id": self._firm_ids(day.firm),
+                "household_id": _ids(self._inputs.households, day.household),
+                "person_id": _ids(self._inputs.persons, day.person),
+                "carrier": pd.Categorical.from_codes(day.carrier, names) if names else None,
                 "base_zone_id": ids[day.base],
                 "number": day.number,
+                "electric": day.electric,
+                "added": day.added,
+                "tours": np.bincount(day.vehicle, minlength=n).astype(np.int32),
+                "stops": total(day.stops).astype(np.int32),
+                "km": total(day.km),
+                "hours": total(day.end - day.start) / 60,
+                "weight": 1 / self.settings.replications,
+            }
+        )
+
+    @property
+    def tours(self) -> pd.DataFrame:
+        """The tours of the last run, with the column names of simpletour where they mean the same
+
+        `vehicle_id` is the row of `vehicles`, and `firm_id`, `base_zone_id` and `electric` are as there. The tour goes
+        from `origin_id` to `end_zone_id`; `out_period` and `out_hour`, from 0 to 23, are those of the departure of its
+        first trip, and `ret_period` and `ret_hour` of its last. `start_time` and `end_time` are clock hours, above 24
+        after midnight. `daily_charge` is what the vehicle pays, in the tour that brings it to a charged zone.
+        `weight` is the number of tours that the row stands for, 1 without replications.
+        """
+        day, ids = self._last(), self.zone_ids
+        first, last = np.flatnonzero(np.diff(day.tour, prepend=-1)), np.flatnonzero(np.diff(day.tour, append=-1))
+        return pd.DataFrame(
+            {
+                "tour_id": np.arange(len(day.segment)),
+                "segment": self._segment_names(day.segment),
+                "assignment_class": self._class_names(day.vehicle_class[day.vehicle]),
+                "vehicle_id": day.vehicle,
+                "firm_id": self._firm_ids(day.firm[day.vehicle]),
+                "base_zone_id": ids[day.base[day.vehicle]],
+                "electric": day.electric[day.vehicle],
                 "origin_id": ids[day.start_zone],
                 "end_zone_id": ids[day.end_zone],
                 "out_period": self._period_names(day.period[first]),
@@ -109,20 +194,23 @@ class FreightModel:
     def trips(self) -> pd.DataFrame:
         """The trips of the last run, by tour and in order, with the column names of simpletour
 
-        `trip_id` counts from 1 within the tour. `period` and `hour`, from 0 to 23, are those of the departure, and
-        `departure_time` its clock hour, above 24 after midnight.
+        `trip_id` counts from 1 within the tour. `customer` says if the trip goes to a `firm` or a `household`, whose
+        firm_id or household_id is `customer_id`; the last trip of a tour, and the first of a gig worker, to the depot,
+        go to neither and have -1. `period` and `hour`, from 0 to 23, are those of the departure, and `departure_time`
+        its clock hour, above 24 after midnight.
         """
         day, ids = self._last(), self.zone_ids
-        segment = day.segment[day.tour]
         first = np.flatnonzero(np.diff(day.tour, prepend=-1))
         return pd.DataFrame(
             {
                 "trip_id": np.arange(len(day.tour)) - first[day.tour] + 1,
                 "tour_id": day.tour,
-                "segment": self._segment_names(segment),
-                "assignment_class": self._class_names(segment),
+                "segment": self._segment_names(day.segment[day.tour]),
+                "assignment_class": self._class_names(day.vehicle_class[day.vehicle[day.tour]]),
                 "origin_id": ids[day.origin],
                 "destination_id": ids[day.destination],
+                "customer": pd.Categorical.from_codes(day.kind, CUSTOMERS),
+                "customer_id": self._customer_ids(day.kind, day.customer),
                 "period": self._period_names(day.period),
                 "hour": _hour(day.departure),
                 "departure_time": day.departure / 60,
@@ -132,50 +220,117 @@ class FreightModel:
             }
         )
 
+    @property
+    def undone(self) -> pd.DataFrame:
+        """The deliveries and parcels that nobody brings in the last run, with the `reason`
+
+        - `banned`: every supplier or van that could bring it is banned in the zone.
+        - `range`: one is not, but it is electric and the zone is beyond its range.
+        - `vehicles`: no supplier near enough has a vehicle with time left for it.
+        - `far`: no supplier, or not the depot, is near enough to get there and back in the hours of a tour.
+
+        `zone_id`, `customer` and `customer_id` are who waits for it, and `base_zone_id` the zone of the depot, -1 for
+        deliveries.
+        """
+        day, ids = self._last(), self.zone_ids
+        return pd.DataFrame(
+            {
+                "segment": self._segment_names(day.undone_segment),
+                "reason": pd.Categorical.from_codes(day.undone_reason, REASONS),
+                "base_zone_id": np.where(day.undone_base < 0, -1, ids[day.undone_base]),
+                "zone_id": ids[day.undone_zone],
+                "customer": pd.Categorical.from_codes(day.undone_kind, CUSTOMERS),
+                "customer_id": self._customer_ids(day.undone_kind, day.undone_customer),
+                "weight": 1 / self.settings.replications,
+            }
+        )
+
+    def charging(self) -> pd.DataFrame:
+        """The energy that electric vehicles take in the last run, by class, zone and clock hour
+
+        A row per `assignment_class`, `zone_id` and `hour`, from 0 to 23, with some: `kwh`. A vehicle replaces what it
+        used in the day, its km by the `kwh_per_km` of its class, in the zone where its last tour ends and from then on,
+        at the `charger_kw` of its class.
+        """
+        day, n = self._last(), len(self.zone_ids)
+        parts = []
+        for c, (name, section) in enumerate(self.settings.classes.items()):
+            if "kwh_per_km" not in section:
+                continue
+            tour = np.flatnonzero(day.electric[day.vehicle] & (day.vehicle_class[day.vehicle] == c))
+            tour = tour[np.lexsort((day.end[tour], day.vehicle[tour]))]
+            last = tour[np.diff(day.vehicle[tour], append=-1) != 0]
+            km = np.bincount(day.vehicle, day.km, len(day.base))[day.vehicle[last]]
+            kwh = _fleets.charging(
+                km, day.end_zone[last], day.end[last], section["kwh_per_km"], section["charger_kw"], n
+            )
+            zone, hour = np.nonzero(kwh)
+            part = {"zone_id": self.zone_ids[zone], "hour": hour, "kwh": kwh[zone, hour] / self.settings.replications}
+            parts.append(pd.DataFrame(part).assign(assignment_class=name))
+        if not parts:
+            raise ValueError("no class has kwh_per_km and charger_kw")
+        table = pd.concat(parts, ignore_index=True)
+        names = pd.Categorical(table.pop("assignment_class"), list(self.settings.classes))
+        table.insert(0, "assignment_class", names)
+        return table
+
+    def _firm_ids(self, firm: np.ndarray) -> np.ndarray:
+        return np.where(firm < 0, -1, self._inputs.firms.ids[firm])
+
+    def _customer_ids(self, kind: np.ndarray, customer: np.ndarray) -> np.ndarray:
+        found = np.full(len(kind), -1, np.int64)
+        for k, rows in enumerate((self._inputs.firms, self._inputs.households)):
+            if rows is not None:
+                found[kind == k] = rows.ids[customer[kind == k]]
+        return found
+
     def _period_names(self, period: np.ndarray) -> pd.Categorical:
         return pd.Categorical.from_codes(period, [period.name for period in self.periods])
 
     def _segment_names(self, segment: np.ndarray) -> pd.Categorical:
         return pd.Categorical.from_codes(segment, list(self.settings.segments))
 
-    def _class_names(self, segment: np.ndarray) -> pd.Categorical:
-        return pd.Categorical.from_codes(self._class_of_segment()[segment], self.settings.classes)
-
-    def _class_of_segment(self) -> np.ndarray:
-        return np.array([self.settings.classes.index(s["class"]) for s in self.settings.segments.values()], np.int8)
+    def _class_names(self, vehicle_class: np.ndarray) -> pd.Categorical:
+        return pd.Categorical.from_codes(vehicle_class, list(self.settings.classes))
 
     def _groups(self, by: str) -> tuple[np.ndarray, list[str]]:
         """The segment or class of each tour, as a position, and their names"""
         if by not in ("segment", "class"):
             raise ValueError(f"unknown grouping {by!r}; expected segment or class")
-        segment = self._last().segment
+        day = self._last()
         if by == "segment":
-            return segment, list(self.settings.segments)
-        return self._class_of_segment()[segment], list(self.settings.classes)
+            return day.segment, list(self.settings.segments)
+        return day.vehicle_class[day.vehicle], list(self.settings.classes)
 
     def summary(self) -> pd.DataFrame:
         """Tours, trips, distances and charges of the last run by segment and period, as the summary of simpletour
 
-        One row per `segment`, with its `assignment_class`, and `period`: `tours`, those that start in the period;
+        One row per `segment`, `assignment_class` and `period`: `tours`, those that start in the period;
         `trips`, those that start in it; `vehicle_km`, their distance; and `charges_paid`, the daily charges of the
         tours that start in it.
         """
         day, weight = self._last(), 1 / self.settings.replications
-        segments, periods = list(self.settings.segments), [period.name for period in self.periods]
-        n = len(periods)
+        classes, n = list(self.settings.classes), len(self.periods)
+        rows = [
+            (s, classes.index(name))
+            for s, segment in enumerate(self.settings.segments)
+            for name in self.settings.classes_of(segment)
+        ]
+        row = np.zeros((len(self.settings.segments), len(classes)), np.int64)
+        segment, of_class = np.array(rows).T
+        row[segment, of_class] = np.arange(len(rows))
         first = np.flatnonzero(np.diff(day.tour, prepend=-1))
-        of_tour = day.segment.astype(np.int64) * n + day.period[first]
-        of_trip = day.segment[day.tour].astype(np.int64) * n + day.period
+        of_day = row[day.segment, day.vehicle_class[day.vehicle]] * n
+        of_tour, of_trip = of_day + day.period[first], of_day[day.tour] + day.period
 
         def total(group: np.ndarray, values: np.ndarray | None = None) -> np.ndarray:
-            return weight * np.bincount(group, values, len(segments) * n)
+            return weight * np.bincount(group, values, len(rows) * n)
 
-        segment = np.repeat(np.arange(len(segments)), n)
         return pd.DataFrame(
             {
-                "segment": self._segment_names(segment),
-                "assignment_class": self._class_names(segment),
-                "period": self._period_names(np.tile(np.arange(n), len(segments))),
+                "segment": self._segment_names(np.repeat(segment, n)),
+                "assignment_class": self._class_names(np.repeat(of_class, n)),
+                "period": self._period_names(np.tile(np.arange(n), len(rows))),
                 "tours": total(of_tour),
                 "trips": total(of_trip),
                 "vehicle_km": total(of_trip, day.trip_km),
@@ -186,7 +341,10 @@ class FreightModel:
     def totals(self, by: str = "segment") -> pd.DataFrame:
         """Totals and averages of the last run by `segment` or by `class`
 
-        `trip_km` is the mean length of a trip, those from the start and to the end of the day included.
+        `vehicle_days` are the vehicles that go out, of which some make more than one of the `tours`. `trip_km` is the
+        mean length of a trip, those from the start and to the end of the day included. By segment, `undone` are the
+        deliveries or parcels that nobody brings; by class, `vehicles` are all those of firms, depots and gig workers,
+        of which `added` are those of firms that had too few.
         """
         day, weight = self._last(), 1 / self.settings.replications
         group, names = self._groups(by)
@@ -194,14 +352,16 @@ class FreightModel:
         def total(values: np.ndarray, groups: np.ndarray = group) -> np.ndarray:
             return weight * np.bincount(groups, values, len(names))
 
-        vehicle_days, km = total(np.ones(len(group))), total(day.km)
+        out = np.unique(group * np.int64(len(day.base)) + day.vehicle) // len(day.base) if len(group) else group
+        tours, km = total(np.ones(len(group))), total(day.km)
         stops, trips = total(day.stops), total(np.ones(len(day.tour)), group[day.tour])
         with np.errstate(invalid="ignore"):
-            return pd.DataFrame(
+            table = pd.DataFrame(
                 {
-                    "vehicle_days": vehicle_days,
+                    "vehicle_days": total(np.ones(len(out)), out),
+                    "tours": tours,
                     "stops": stops,
-                    "stops_per_tour": stops / vehicle_days,
+                    "stops_per_tour": stops / tours,
                     "km": km,
                     "trip_km": km / trips,
                     "hours": total(day.end - day.start) / 60,
@@ -209,6 +369,12 @@ class FreightModel:
                 },
                 index=pd.Index(names, name=by),
             )
+        if by == "class":
+            table.insert(0, "vehicles", total(np.ones(len(day.base)), day.vehicle_class))
+            table.insert(1, "added", total(day.added, day.vehicle_class))
+        else:
+            table["undone"] = total(np.ones(len(day.undone_segment)), day.undone_segment)
+        return table
 
     def trip_matrices(self, period: str, by: str = "class") -> AequilibraeMatrix:
         """The trips that start in a period: a float64 core per vehicle `class` or `segment`, over `zone_ids`"""
@@ -242,33 +408,45 @@ class FreightModel:
         Parameters
         ----------
         targets : str, Path or DataFrame, optional
-            A row per target: `measure`, `group`, a segment or a vehicle class, and `target`. The measures are four of
-            `totals` and `km_share`:
+            A row per target: `measure`, `group`, a segment or a vehicle class, and `target`. The measures are six of
+            `totals`, `km_share` and `stops_share`:
 
-            - `vehicle_days` scales the rates.
-            - `km` scales the rates or, where a target gives the `vehicle_days` of its segments, the coefficients of
-              time.
-            - `trip_km` scales the coefficients of time.
-            - `stops_per_tour` shifts the constant of `go_on`, of sequential tours only.
+            - `vehicles`, of a class, scales those that firms have, without the `added` ones.
+            - `vehicle_days` scales the share of the vehicles that `goes_out` for services, the `parcels`, or for goods
+              the `tours_a_day` of the class. Where more than all the vehicles would have to go out for services, firms
+              get more of them.
+            - `stops`, of goods and parcels, scales what customers get.
+            - `km` scales the same shares and parcels, and for goods what customers receive. For services whose
+              `vehicle_days` are a target too, or goods whose `stops` are, it scales the coefficients of time.
+            - `trip_km` scales the coefficients of time of the `customers` or `suppliers`, which parcels don't have.
+            - `stops_per_tour` shifts the constant of `go_on`, of services only.
             - `km_share`, with a column `period`, changes the start hours, of those that have a share: the part of the
               day's km that is of the trips that start in each period. Tours last hours, so that some profiles are out
               of reach; the start hours are then the nearest, and stay close to those that they were.
+            - `stops_share`, with a column `stops`, the fewest stops of each band from 1 on, changes the shares of
+              `max_stops`, of goods whose firms have rounds of their own: the part of the tours with the stops of the
+              band. Rounds too long for a day are out of reach; the nearest iteration is then kept.
+
+            `vehicles`, `vehicle_days` of services and `stops` may be of one `industry`, or `stops` of the `households`,
+            and then move its rate alone. `vehicles` and `stops` may also be of a band of size: a column of the firms,
+            such as `jobs`, with the smallest of the band. These move its power, that of the industry or of all.
         max_iterations : int
         tolerance : float
             The largest relative error allowed or, of `km_share`, difference from the nearest share within reach; of
-            `zone_stops`, the share of a segment's stops that another iteration would move.
+            `stops_share`, difference from the target; of `zone_stops`, the share of a segment's stops that another
+            iteration would move.
         zone_stops : bool
-            Also give each zone the part of the stops of a segment that the `size` of its `next_stop` has of the total,
+            Also give each zone the part of the stops of services that its `customers` have of the weight of all,
             through a weight per zone. Without it, the zones that many others are near to get more stops than their
-            size, and those of the outskirts fewer. Zones with less than some dozens of stops in a run hardly change.
+            part, and those of the outskirts fewer. Zones with less than some dozens of stops in a run hardly change.
 
         Returns
         -------
         pd.DataFrame
-            The targets with the `initial` and `final` values, and those of every iteration in `attrs["history"]`.
-            The changed settings stay in the model; `write_settings` writes them. With `zone_stops`, the settings name
-            the weights as columns of the zones, `stop_weight_<segment>`: they are in `attrs["zones"]`, by zone_id, and
-            belong in the zones that the written settings read.
+            The targets with the `initial` and `final` values, and those of every iteration in `attrs["history"]`,
+            as lists that `pd.DataFrame` takes. The changed settings stay in the model; `write_settings` writes them.
+            With `zone_stops`, the settings name the weights as columns of the zones, `stop_weight_<segment>`: they are
+            in `attrs["zones"]`, by zone_id, and belong in the zones that the written settings read.
         """
         return _calibration.calibrate(self, targets, max_iterations, tolerance, zone_stops)
 
@@ -278,7 +456,8 @@ class FreightModel:
         """Scale the rates of the segments to traffic counts, given their volumes at the count sites
 
         The volumes are those of an assignment of `trip_matrices(period, by="segment")` of the last run. Counts tell how
-        much traffic there is, but not if it comes from more tours, more stops or longer trips: only the rates change.
+        much traffic there is, but not if it comes from more vehicles, more stops or longer trips: only the rates
+        change, the share of the vehicles that `goes_out`, what customers of goods receive and the `parcels`.
 
         Parameters
         ----------
@@ -297,17 +476,20 @@ class FreightModel:
         pd.DataFrame
             By segment: the `factor` of its rates, its standard `error`, and `from_counts`, how much of what is known of
             it comes from the counts rather than from `spread`: near 0, they say nothing about the segment. The counts
-            with the volumes `before` and `after` are in `attrs["counts"]`.
+            with the volumes `before` and `after` are in `attrs["counts"]`, as lists that `pd.DataFrame` takes.
         """
         return _calibration.fit_to_counts(self.settings, counts, spread, applied)
 
     def write_settings(self, path: str | Path) -> None:
         """Write the settings with their current values; the files that they name stay relative to the file's folder"""
-        text = yaml.safe_dump(self.settings.file, sort_keys=False, default_flow_style=None, width=120)
+        rules = {"bans": self.settings.bans, "charges": self.settings.charges}
+        file = self.settings.file | {name: section for name, section in rules.items() if section}
+        text = yaml.safe_dump(file, sort_keys=False, default_flow_style=None, width=120)
         Path(path).write_text(text, encoding="utf-8")
 
     def write_outputs(self, folder: str | Path, *, iteration: int | None = None, summary: bool = False) -> None:
-        """Write vehicle_tours.parquet and vehicle_trips.parquet, the tables of `tours` and `trips`
+        """Write the tables of `tours`, `trips` and `vehicles` as vehicle_tours.parquet, vehicle_trips.parquet and
+        vehicles.parquet, and that of `undone`, where it has some, as vehicle_undone.parquet
 
         They can go in the folder of the outputs of simpletour, whose tours and trips are those of the residents. The
         seed of the settings is in their metadata.
@@ -333,8 +515,18 @@ class FreightModel:
 
         write("vehicle_tours", self.tours)
         write("vehicle_trips", self.trips)
+        write("vehicles", self.vehicles)
+        if len(undone := self.undone):
+            write("vehicle_undone", undone)
+        else:
+            (folder / f"vehicle_undone{suffix}.parquet").unlink(missing_ok=True)
         if summary:
             write("vehicle_summary", self.summary())
+
+
+def _ids(rows, at: np.ndarray) -> np.ndarray:
+    """The ids of some rows of the households or persons, -1 for those that are -1"""
+    return at if rows is None else np.where(at < 0, -1, rows.ids[at])
 
 
 def _hour(minutes: np.ndarray) -> np.ndarray:

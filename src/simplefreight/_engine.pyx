@@ -1,19 +1,22 @@
 # distutils: language = c++
 # cython: language_level=3, boundscheck=False, wraparound=False
-"""The compiled kernels: keyed draws (rng.hpp) and tours (tours.hpp)."""
+"""The compiled kernels: keyed draws (rng.hpp), tours (tours.hpp) and the places of depots (depots.hpp)."""
 
 import numpy as np
 
 from cython.parallel import prange
 from libc.math cimport INFINITY, exp, isfinite
 from libc.stdint cimport int8_t, int32_t, int64_t, uint8_t, uint64_t
+from libc.string cimport memcpy
 from libcpp.vector cimport vector
 from openmp cimport omp_get_num_procs, omp_set_num_threads
 
 ctypedef const float* floats
 
+VEHICLES = 2  # of Reason in tours.hpp
+
 cdef extern from "rng.hpp" namespace "simplefreight" nogil:
-    uint64_t chooser_key(uint64_t seed, uint64_t step, uint64_t a, uint64_t b, uint64_t c)
+    uint64_t chooser_key(uint64_t seed, uint64_t step, uint64_t a, uint64_t b, uint64_t c, uint64_t d)
     uint64_t alt_key(int64_t alt_id)
     double uniform(uint64_t chooser, uint64_t alt)
     double gumbel(uint64_t chooser, uint64_t alt)
@@ -25,18 +28,30 @@ cdef extern from "tours.hpp" namespace "simplefreight" nogil:
         int32_t destination
         double departure
 
+    cdef struct Roads:
+        int64_t n_zones
+        int64_t n_periods
+        const float* const* time
+        const float* const* distance
+        const uint8_t* closed
+        const int8_t* period_of_hour
+
     cdef struct Sequential:
         int64_t n_zones
         const float* time
+        const float* distance
+        const float* longest
         const float* onward
         const float* homeward
         const double* size
+        const uint8_t* closed
         const uint8_t* charged
         const uint64_t* alt
         double go_on_constant
         double go_on_hours
         double stop_minutes
         double max_minutes
+        double range
         int period
         const int8_t* period_of_hour
 
@@ -44,39 +59,130 @@ cdef extern from "tours.hpp" namespace "simplefreight" nogil:
         const uint64_t* key
         const int32_t* end
         const double* start
+        const uint8_t* electric
         int32_t* zone
         double* clock
+        double* km
         int32_t* stops
         uint8_t* paid
         uint8_t* active
 
-    cdef struct Planned:
+    cdef struct Supply:
         int64_t n_zones
-        const float* free_flow
-        const double* size
-        const uint64_t* alt
-        const int64_t* zone_ids
-        double time_coef
-        double stop_minutes
-        double max_minutes
-        int32_t max_stops
-        const double* log_share
-        const int8_t* period_of_hour
+        int64_t n_classes
+        int64_t n_firms
         const float* const* time
-        const uint8_t* closed
+        const float* const* longest
+        const double* range
+        const uint8_t* open
+        const int64_t* first
+        const int32_t* spare
+        const double* weight
+        const int64_t* ids
+        const uint64_t* firm_alt
+        const uint64_t* zone_alt
+        double vehicles_power
+        double time_coef
+        double max_minutes
         uint64_t seed
         int64_t segment
 
-    cdef cppclass DepotTours:
+    cdef struct Planned:
+        Roads roads
+        const float* free_flow
+        const float* longest
+        const uint8_t* banned
+        const int64_t* zone_ids
+        double stop_minutes
+        double max_minutes
+        double range
+        int32_t max_stops
+        const double* log_share
+        uint64_t seed
+        int64_t segment
+
+    cdef struct Owners:
+        int64_t n
+        const int32_t* zone
+        const int64_t* id
+        const int32_t* electric
+        const uint8_t* others
+        const int32_t* max_stops
+        const double* stop_minutes
+        const int64_t* first
+        const int32_t* stops
+
+    cdef struct Undone:
+        int32_t of
+        int32_t zone
+        int8_t reason
+
+    cdef cppclass Draft:
+        double start
+        vector[int32_t] stops
+
+    cdef cppclass OwnerPlan:
+        vector[Draft] tours
+        vector[Undone] undone
+
+    cdef struct Tours:
+        int64_t n
+        const int32_t* owner
+        const double* start
+        const double* stop_minutes
+        const int64_t* first
+        const int32_t* stops
+        const uint8_t* electric
+
+    cdef struct Fleet:
+        const int32_t* zone
+        const int64_t* first
+        const uint8_t* electric
+        const int32_t* most
+        double range
+        double max_minutes
+
+    cdef cppclass Crewed:
+        vector[int32_t] tour
+        vector[int32_t] vehicle
         vector[double] start
         vector[Trip] trips
-        int64_t unserved
+        vector[Undone] undone
 
+    int32_t draw_member(int64_t n, const double* weight, const uint64_t* alt, uint64_t key)
     void choose(int64_t n_zones, const double* weight, const uint64_t* alt, const uint64_t* keys, int64_t n,
                 int32_t* zone)
     void fill_factors(int64_t n_zones, const float* time, float coef, float coef_end, float* onward, float* homeward)
     vector[Trip] c_advance "simplefreight::advance"(const Sequential& d, const Vehicles& v, int64_t n_vehicles)
-    vector[DepotTours] c_plan "simplefreight::plan"(const Planned& d, const int64_t* stops)
+    void c_suppliers "simplefreight::suppliers"(const Supply& d, int64_t n, const int32_t* to, const uint64_t* key,
+                                                int64_t* firm, int8_t* of_class, int8_t* reason)
+    vector[OwnerPlan] c_plan "simplefreight::plan"(const Planned& d, const Owners& owners)
+    vector[Crewed] c_crew "simplefreight::crew"(const Roads& roads, const Tours& tours, const Fleet& fleet)
+
+cdef extern from "gig.hpp" namespace "simplefreight" nogil:
+    cdef struct Gig:
+        Roads roads
+        const float* free_flow
+        int32_t max_stops
+        double stop_minutes
+        double max_minutes
+        double range
+        const int32_t* home
+        const uint8_t* electric
+        const double* start
+        const int32_t* depot
+        const int64_t* workers
+        const int64_t* cells
+        const int32_t* zone
+        const uint8_t* only
+        int32_t* left
+
+    vector[Trip] c_gig "simplefreight::gig"(const Gig& g, int64_t n_depots)
+
+cdef extern from "depots.hpp" namespace "simplefreight" nogil:
+    vector[int32_t] c_locate "simplefreight::locate"(int64_t n_zones, const float* time, const double* parcels,
+                                                     const int32_t* sites, int64_t n_sites, vector[int32_t] chosen,
+                                                     int64_t number)
 
 
 def set_num_threads(int n):
@@ -84,13 +190,16 @@ def set_num_threads(int n):
     omp_set_num_threads(n if n > 0 else omp_get_num_procs())
 
 
-def chooser_keys(uint64_t seed, uint64_t step, int64_t segment, const int64_t[::1] zone_id, const int64_t[::1] number):
-    """uint64[n] keys of vehicles for a step, from their segment, the id of their zone and their number in it"""
-    cdef Py_ssize_t i, n = zone_id.shape[0]
+def chooser_keys(uint64_t seed, uint64_t step, int64_t group, const int64_t[::1] a, const int64_t[::1] b=None,
+                 const int64_t[::1] c=None):
+    """uint64[n] keys of the choosers of a step, from their group and up to three numbers that tell them apart, such as
+    the id of the firm of a vehicle and its number in it"""
+    cdef Py_ssize_t i, n = a.shape[0]
+    cdef bint with_b = b is not None, with_c = c is not None
     out = np.empty(n, np.uint64)
     cdef uint64_t[::1] key = out
     for i in prange(n, nogil=True):
-        key[i] = chooser_key(seed, step, segment, zone_id[i], number[i])
+        key[i] = chooser_key(seed, step, group, a[i], b[i] if with_b else 0, c[i] if with_c else 0)
     return out
 
 
@@ -164,6 +273,29 @@ cdef void _zones_from(int64_t o, int64_t n_zones, const uint64_t[::1] keys, cons
     choose(n_zones, weight.data(), &alt[0], &keys[offsets[o]], offsets[o + 1] - offsets[o], &zone[offsets[o]])
 
 
+def choose_members(const uint64_t[::1] keys, const int32_t[::1] zone, const int64_t[::1] first,
+                   const double[::1] weight, const uint64_t[::1] alt):
+    """int64[n] the row of a list that each key draws by weight, among those of its zone, -1 without any
+
+    The rows of zone z are `first[z]:first[z + 1]`.
+    """
+    cdef Py_ssize_t i, n = keys.shape[0]
+    out = np.empty(n, np.int64)
+    cdef int64_t[::1] row = out
+    if weight.shape[0] == 0:
+        out[:] = -1
+        return out
+    for i in prange(n, nogil=True, schedule="dynamic", chunksize=256):
+        row[i] = _member(&weight[0], &alt[0], first[zone[i]], first[zone[i] + 1], keys[i])
+    return out
+
+
+cdef int64_t _member(const double* weight, const uint64_t* alt, int64_t start, int64_t end,
+                     uint64_t key) noexcept nogil:
+    cdef int32_t member = draw_member(end - start, weight + start, alt + start, key)
+    return start + member if member >= 0 else -1
+
+
 def factors(const float[:, ::1] time, float coef, float coef_end, float[:, ::1] onward, float[:, ::1] homeward):
     """Write exp(coef * time) to `onward` and the transpose of exp(coef_end * time) to `homeward`, 0 without a path"""
     with nogil:
@@ -184,20 +316,23 @@ cdef _trips(const vector[Trip]& trips):
 
 
 def advance(state, int period, const int8_t[::1] period_of_hour, const float[:, ::1] time,
-            const float[:, ::1] onward, const float[:, ::1] homeward, const double[:, ::1] size,
-            const uint8_t[::1] charged, const uint64_t[::1] alt, double go_on_constant, double go_on_hours,
-            double stop_minutes, double max_minutes):
+            const float[:, ::1] distance, const float[:, ::1] longest, const float[:, ::1] onward,
+            const float[:, ::1] homeward, const double[:, :, ::1] size, const uint8_t[:, ::1] closed,
+            const uint8_t[:, ::1] charged, const uint64_t[::1] alt, double go_on_constant, double go_on_hours,
+            double stop_minutes, double max_minutes, double range_km):
     """Move the vehicles of `state` on through a period; its trips as (tour, origin, destination, departure)"""
     cdef const uint64_t[::1] key = state.key
     cdef const int32_t[::1] end = state.end
     cdef const double[::1] start = state.start
     cdef int32_t[::1] zone = state.zone, stops = state.stops
-    cdef double[::1] clock = state.clock
+    cdef double[::1] clock = state.clock, km = state.km
+    cdef const uint8_t[::1] electric = state.electric
     cdef uint8_t[::1] paid = state.paid, active = state.active
-    cdef Vehicles v = Vehicles(&key[0], &end[0], &start[0], &zone[0], &clock[0], &stops[0], &paid[0],
-                               &active[0])
-    cdef Sequential d = Sequential(time.shape[0], &time[0, 0], &onward[0, 0], &homeward[0, 0], &size[0, 0],
-                                   &charged[0], &alt[0], go_on_constant, go_on_hours, stop_minutes, max_minutes, period,
+    cdef Vehicles v = Vehicles(&key[0], &end[0], &start[0], &electric[0], &zone[0], &clock[0], &km[0], &stops[0],
+                               &paid[0], &active[0])
+    cdef Sequential d = Sequential(time.shape[0], &time[0, 0], &distance[0, 0], &longest[0, 0], &onward[0, 0],
+                                   &homeward[0, 0], &size[0, 0, 0], &closed[0, 0], &charged[0, 0], &alt[0],
+                                   go_on_constant, go_on_hours, stop_minutes, max_minutes, range_km, period,
                                    &period_of_hour[0])
     cdef vector[Trip] trips
     with nogil:
@@ -205,36 +340,191 @@ def advance(state, int period, const int8_t[::1] period_of_hour, const float[:, 
     return _trips(trips)
 
 
-def plan(const int64_t[::1] stops, const float[:, ::1] free_flow, const double[::1] size, const uint64_t[::1] alt,
-         const int64_t[::1] zone_ids, double time_coef, double stop_minutes, double max_minutes, int32_t max_stops,
-         const double[::1] log_share, const int8_t[::1] period_of_hour, times, const uint8_t[:, ::1] closed,
-         uint64_t seed, int64_t segment):
-    """Planned tours from every zone with `stops`: the depot and start of each tour, its trips and the stops unserved"""
-    cdef vector[floats] by_period
-    cdef const float[:, ::1] time
-    for time in times:
-        by_period.push_back(&time[0, 0])
-    cdef Planned d = Planned(free_flow.shape[0], &free_flow[0, 0], &size[0], &alt[0], &zone_ids[0], time_coef,
-                             stop_minutes, max_minutes, max_stops, &log_share[0], &period_of_hour[0], by_period.data(),
-                             &closed[0, 0], seed, segment)
-    cdef vector[DepotTours] found
+cdef Roads _roads(roads, vector[floats]& time, vector[floats]& distance):
+    """Those of the `time` and `distance` of `roads`, by period, that the two vectors keep the pointers of"""
+    cdef const uint8_t[:, :, ::1] closed = roads.closed
+    cdef const int8_t[::1] period_of_hour = roads.period_of_hour
+    time, distance = _pointers(roads.time), _pointers(roads.distance)
+    return Roads(closed.shape[2], closed.shape[1], time.data(), distance.data(), &closed[0, 0, 0], &period_of_hour[0])
+
+
+def suppliers(firms, roads, const int32_t[::1] to, const uint64_t[::1] key, const uint8_t[::1] may_stop,
+              const uint64_t[::1] zone_alt, double vehicles_power, double time_coef, double max_minutes, uint64_t seed,
+              int64_t segment):
+    """The row of the firm that brings each delivery, -1 for none, the class of the vehicle and, for none, the reason
+
+    `firms` has the `first` of each zone and, by firm, the `id`, `weight` and `spare` vehicles, by class and fuel.
+    `roads` has the `free_flow` times, `longest` km and `range` of each class. Deliveries are in order of zone, `to`.
+    """
+    cdef const int64_t[::1] first = firms.first, ids = firms.id
+    cdef const double[::1] weight = firms.weight, reach = roads.range
+    cdef const int32_t[:, ::1] spare = firms.spare
+    cdef const uint64_t[::1] firm_alt = alt_keys(firms.id)
+    cdef vector[floats] time = _pointers(roads.free_flow), longest = _pointers(roads.longest)
+    cdef int64_t n = to.shape[0]
+    firm, of_class, reason = np.empty(n, np.int64), np.full(n, -1, np.int8), np.zeros(n, np.int8)
+    if n == 0 or ids.shape[0] == 0:
+        firm[:], reason[:] = -1, VEHICLES
+        return firm, of_class, reason
+    cdef int64_t[::1] to_firm = firm
+    cdef int8_t[::1] to_class = of_class, why = reason
+    cdef Supply d = Supply(may_stop.shape[0], reach.shape[0], ids.shape[0], time.data(), longest.data(), &reach[0],
+                           &may_stop[0], &first[0], &spare[0, 0], &weight[0], &ids[0], &firm_alt[0], &zone_alt[0],
+                           vehicles_power, time_coef, max_minutes, seed, segment)
     with nogil:
-        found = c_plan(d, &stops[0])
-    cdef vector[Trip] trips
-    cdef vector[double] starts
-    cdef vector[int32_t] depots
+        c_suppliers(d, n, &to[0], &key[0], &to_firm[0], &to_class[0], &why[0])
+    return firm, of_class, reason
+
+
+def plan(owners, roads, const float[:, ::1] free_flow, const float[:, ::1] longest, const uint8_t[::1] banned,
+         const int64_t[::1] zone_ids, double stop_minutes, double max_minutes, double range_km,
+         const double[::1] log_share, uint64_t seed, int64_t segment):
+    """Planned tours, before they have a vehicle
+
+    `owners` has their `zone`, `id`, number of `electric` vehicles, whether they have `others`, `max_stops` of a tour
+    and `stop_minutes`, and the `first` of their `stops`, the zones of these in order. `longest` is None without a
+    range. Returns, by tour, the owner, start and first stop, with the number of stops at the end; the zones of the
+    stops; and the owner, zone and reason of those not made.
+    """
+    cdef const int32_t[::1] zone = owners.zone, most = owners.max_stops, electric = owners.electric
+    cdef const uint8_t[::1] others = owners.others
+    cdef const double[::1] at_stop = owners.stop_minutes
+    cdef const int64_t[::1] ids = owners.id, starts = owners.first
+    cdef const int32_t[::1] stops = owners.stops
+    cdef Owners who = Owners(zone.shape[0], &zone[0], &ids[0], &electric[0], &others[0], &most[0], &at_stop[0],
+                             &starts[0], &stops[0])
+    cdef vector[floats] time, distance
+    cdef Planned d = Planned(_roads(roads, time, distance), &free_flow[0, 0], NULL, &banned[0], &zone_ids[0],
+                             stop_minutes, max_minutes, range_km, 0, &log_share[0], seed, segment)
+    if longest is not None:
+        d.longest = &longest[0, 0]
+    cdef vector[OwnerPlan] found
+    cdef vector[Undone] undone
+    cdef vector[double] start
+    cdef vector[int32_t] owner, stop_zones
+    cdef vector[int64_t] first
+    cdef size_t o, i
+    with nogil:
+        found = c_plan(d, who)
+        for o in range(found.size()):
+            for i in range(found[o].tours.size()):
+                owner.push_back(<int32_t> o)
+                start.push_back(found[o].tours[i].start)
+                first.push_back(stop_zones.size())
+                stop_zones.insert(stop_zones.end(), found[o].tours[i].stops.begin(), found[o].tours[i].stops.end())
+            undone.insert(undone.end(), found[o].undone.begin(), found[o].undone.end())
+        first.push_back(stop_zones.size())
+    return (
+        _array(owner.data(), owner.size(), np.int32),
+        _array(start.data(), start.size(), np.float64),
+        _array(first.data(), first.size(), np.int64),
+        _array(stop_zones.data(), stop_zones.size(), np.int32),
+        _undone(undone),
+    )
+
+
+def crew(tours, fleet, roads, double range_km, double max_minutes):
+    """The vehicles of planned tours, each given to one after the other
+
+    `tours` has, by tour, in order of owner, the `owner`, `start`, `stop_minutes` and the `first` of its stops, and by
+    stop the zone, `stops`, and whether only `electric` vehicles may make it. `fleet` has the `zone` of the owners, the
+    `first` vehicle of each, None for as many as their tours take, which are then `electric`, and the `most` that go
+    out, None for depots.
+    Returns the tour, vehicle, from 0 for each owner, and start of each one made, their trips, and the tour, zone and
+    reason of the stops not made. A tour may come back in parts.
+    """
+    cdef const int32_t[::1] owner = tours.owner, stops = tours.stops, zone = fleet.zone
+    cdef const double[::1] start = tours.start, at_stop = tours.stop_minutes
+    cdef const uint8_t[::1] only = tours.electric, electric = fleet.electric
+    cdef const int64_t[::1] first = tours.first, vehicles = fleet.first
+    cdef vector[floats] time, distance
+    cdef Roads r = _roads(roads, time, distance)
+    cdef Tours t = Tours(owner.shape[0], &owner[0], &start[0], &at_stop[0], &first[0], &stops[0], &only[0])
+    cdef const int32_t[::1] most = fleet.most
+    cdef Fleet f = Fleet(&zone[0], NULL, NULL, NULL, range_km, max_minutes)
+    if vehicles is not None:
+        f.first = &vehicles[0]
+        f.electric = &electric[0] if electric.shape[0] else NULL
+    if most is not None:
+        f.most = &most[0]
+    cdef vector[Crewed] found
+    cdef Crewed whole
     cdef Trip trip
-    cdef int64_t o, unserved = 0
-    cdef size_t i
-    cdef int32_t first
-    for o in range(<int64_t> found.size()):
-        first = <int32_t> starts.size()
-        for i in range(found[o].start.size()):
-            depots.push_back(<int32_t> o)
-            starts.push_back(found[o].start[i])
-        for i in range(found[o].trips.size()):
-            trip = found[o].trips[i]
-            trip.tour += first
-            trips.push_back(trip)
-        unserved += found[o].unserved
-    return np.array(depots, np.int32), np.array(starts, np.float64), _trips(trips), unserved
+    cdef size_t o, i
+    cdef int32_t before
+    with nogil:
+        found = c_crew(r, t, f)
+        for o in range(found.size()):
+            before = <int32_t> whole.start.size()
+            whole.tour.insert(whole.tour.end(), found[o].tour.begin(), found[o].tour.end())
+            whole.vehicle.insert(whole.vehicle.end(), found[o].vehicle.begin(), found[o].vehicle.end())
+            whole.start.insert(whole.start.end(), found[o].start.begin(), found[o].start.end())
+            for i in range(found[o].trips.size()):
+                trip = found[o].trips[i]
+                trip.tour += before
+                whole.trips.push_back(trip)
+            whole.undone.insert(whole.undone.end(), found[o].undone.begin(), found[o].undone.end())
+    return (
+        _array(whole.tour.data(), whole.tour.size(), np.int32),
+        _array(whole.vehicle.data(), whole.vehicle.size(), np.int32),
+        _array(whole.start.data(), whole.start.size(), np.float64),
+        _trips(whole.trips),
+        _undone(whole.undone),
+    )
+
+
+def gig(workers, depots, roads, const float[:, ::1] free_flow, int max_stops, double stop_minutes, double max_minutes,
+        double range_km):
+    """The trips of gig workers, who take stops of their depot in turn, as (tour, origin, destination, departure)
+
+    `workers` has the zone of their `home`, whether their car is `electric` and their `start`, in order of depot.
+    `depots` has the `depot`, a zone, the first of its `workers` and of its `cells` and, by cell, a zone with stops,
+    `zone`, whether `only` workers may go there, and the stops `left`, which lose those taken. The tour of a trip is the
+    row of the worker.
+    """
+    cdef const int32_t[::1] home = workers.home, depot = depots.depot, zone = depots.zone
+    cdef const uint8_t[::1] electric = workers.electric, only = depots.only
+    cdef const double[::1] start = workers.start
+    cdef const int64_t[::1] first = depots.workers, cells = depots.cells
+    cdef int32_t[::1] left = depots.left
+    cdef vector[floats] time, distance
+    cdef Gig g = Gig(_roads(roads, time, distance), &free_flow[0, 0], max_stops, stop_minutes, max_minutes, range_km,
+                     &home[0], &electric[0], &start[0], &depot[0], &first[0], &cells[0], &zone[0], &only[0], &left[0])
+    cdef vector[Trip] trips
+    with nogil:
+        trips = c_gig(g, depot.shape[0])
+    return _trips(trips)
+
+
+cdef _undone(const vector[Undone]& stops):
+    cdef Py_ssize_t i, n = stops.size()
+    arrays = np.empty(n, np.int32), np.empty(n, np.int32), np.empty(n, np.int8)
+    cdef int32_t[::1] of = arrays[0], zone = arrays[1]
+    cdef int8_t[::1] reason = arrays[2]
+    for i in range(n):
+        of[i], zone[i], reason[i] = stops[i].of, stops[i].zone, stops[i].reason
+    return arrays
+
+
+cdef vector[floats] _pointers(matrices) except *:
+    cdef vector[floats] found
+    cdef const float[:, ::1] matrix
+    for matrix in matrices:
+        found.push_back(&matrix[0, 0])
+    return found
+
+
+cdef _array(const void* values, size_t n, kind):
+    out = np.empty(n, kind)
+    cdef uint8_t[::1] into = out.view(np.uint8)
+    if n:
+        memcpy(&into[0], values, into.shape[0])
+    return out
+
+
+def locate(const float[:, ::1] time, const double[::1] parcels, const int32_t[::1] sites, known, int64_t number):
+    """int32 zones of the depots: the `known` ones and `number` more, among `sites`"""
+    cdef vector[int32_t] chosen = known
+    with nogil:
+        chosen = c_locate(time.shape[0], &time[0, 0], &parcels[0], &sites[0], sites.shape[0], chosen, number)
+    return np.array(chosen, np.int32)

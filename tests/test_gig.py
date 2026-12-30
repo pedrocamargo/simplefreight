@@ -1,0 +1,271 @@
+"""Gig: people with a car of their own who take part of the parcels of the depots, before the vans."""
+
+import copy
+import logging
+
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+from region import CLASSES, GIG, PARCELS, ban, set_skims, write_region
+
+from simplefreight import FreightModel
+
+
+@pytest.fixture
+def make(tmp_path):
+    """Makes a model of parcels and a segment of gig workers, with changes to it, the class car and the lists"""
+
+    def make(car=None, lists=None, parcels=None, persons=False, **gig) -> FreightModel:
+        path = write_region(
+            tmp_path,
+            segments={"parcels": copy.deepcopy(PARCELS) | (parcels or {}), "gig": copy.deepcopy(GIG) | gig},
+            classes={"car": {"electric": 0.2} | (car or {}), "lcv": copy.deepcopy(CLASSES["lcv"])},
+        )
+        households = pd.read_parquet(tmp_path / "households.parquet")
+        if lists is not None:
+            lists(households)
+            households.to_parquet(tmp_path / "households.parquet")
+        if persons:
+            table = households.loc[households.index.repeat(households["persons"]), ["household_id"]]
+            table["PNUM"] = table.groupby("household_id").cumcount() + 1
+            table["occupation"] = np.random.default_rng(3).choice(["driver", "clerk", "none"], len(table))
+            table.to_parquet(tmp_path / "persons.parquet")
+            path.write_text(yaml.safe_dump(yaml.safe_load(path.read_text()) | {"persons": "persons.parquet"}))
+        model = FreightModel(path)
+        set_skims(model)
+        return model
+
+    return make
+
+
+def read(model, name):
+    folder = model.settings.path.parent
+    if name == "zones":
+        return pd.read_csv(folder / "zones.csv", index_col="zone_id")
+    return pd.read_parquet(folder / f"{name}.parquet").set_index(f"{name[:-1]}_id")
+
+
+def cars(model):
+    return model.vehicles.query("assignment_class == 'car'")
+
+
+def depot_of(model):
+    """The depot of each worker, by vehicle_id: where the first trip goes"""
+    tours = model.tours.query("segment == 'gig'").set_index("tour_id")["vehicle_id"]
+    first = model.trips.query("segment == 'gig' and trip_id == 1").set_index("tour_id")["destination_id"]
+    return first.rename(index=tours)
+
+
+def test_workers_go_from_home_to_the_depot_and_back_home_after_the_last_customer(make):
+    model = make()
+    model.run()
+    vehicles, homes, zones = cars(model), read(model, "households")["home_zone_id"], read(model, "zones")
+    assert len(vehicles) == GIG["workers"]["number"] and (vehicles["tours"] == 1).all()
+    assert vehicles["household_id"].is_unique and (vehicles[["firm_id", "person_id"]] == -1).all(axis=None)
+    assert (vehicles["base_zone_id"].to_numpy() == homes.loc[vehicles["household_id"]]).all()
+    tours = model.tours.query("segment == 'gig'").set_index("tour_id")
+    trips = model.trips.query("segment == 'gig'")
+    home = vehicles.set_index("vehicle_id")["base_zone_id"].loc[tours["vehicle_id"]].to_numpy()
+    by_tour = trips.groupby("tour_id")
+    first, last = by_tour.nth(0), by_tour.nth(-1)
+    for zone in (tours["origin_id"], tours["end_zone_id"], first["origin_id"], last["destination_id"]):
+        assert (zone.to_numpy() == home).all()
+    # The first trip goes to the depot that serves the customers of all the others
+    column = vehicles.set_index("vehicle_id")["carrier"].astype(str).str.removeprefix("parcels: ")
+    made = trips[trips["customer_id"] >= 0]
+    of = column.loc[tours["vehicle_id"].loc[made["tour_id"]]]
+    depot = [zones.at[zone, name] for zone, name in zip(made["destination_id"], of, strict=True)]
+    assert (first.set_index("tour_id")["destination_id"].loc[made["tour_id"]].to_numpy() == depot).all()
+    assert (by_tour.size() == tours["stops"] + 2).all() and tours["stops"].max() <= GIG["max_stops"]
+    assert set(first["customer_id"]) == set(last["customer_id"]) == {-1}
+    # Every trip starts where and once the one before ends, and the day has at most its hours, at the times of the roads
+    same = trips["tour_id"].eq(trips["tour_id"].shift())
+    before = trips.shift()[same]
+    assert (trips.loc[same, "origin_id"] == before["destination_id"]).all()
+    wait = 60 * (trips.loc[same, "departure_time"] - before["departure_time"]) - before["minutes"]
+    np.testing.assert_allclose(wait, np.where(before["customer_id"] >= 0, GIG["stop_minutes"], 0), atol=1e-3)
+    assert set(tours["out_hour"]) == {9, 16} and (tours["end_time"] - tours["start_time"]).max() <= GIG["max_hours"]
+
+
+def test_workers_and_vans_share_the_same_parcels(make):
+    model = make()
+    model.run()
+    columns = ["destination_id", "customer", "customer_id"]
+    made = model.trips.query("customer_id >= 0")
+    vans, shares = model.tours.query("segment == 'parcels'")["km"].sum(), made["segment"].value_counts(normalize=True)
+    assert shares["gig"] > 0.05 and not len(model.undone)
+    model.settings.segments["gig"]["workers"]["number"] = 0.0
+    model.run()
+    alone = model.trips.query("customer_id >= 0")
+    assert set(alone["segment"]) == {"parcels"} and not len(cars(model))
+    for frame in (made, alone):
+        frame["customer"] = frame["customer"].astype(str)
+    pd.testing.assert_frame_equal(*(of[columns].sort_values(columns, ignore_index=True) for of in (made, alone)))
+    assert vans < model.tours["km"].sum()
+
+
+def test_more_workers_only_add_to_those_of_before(make):
+    model = make(carriers=["express"])
+    found = {}
+    for number in (20, 24):
+        model.settings.segments["gig"]["workers"]["number"] = number
+        model.run()
+        assert len(cars(model)) == number
+        found[number] = model.trips.query("segment == 'gig'").merge(model.tours[["tour_id", "vehicle_id"]])
+        found[number]["household_id"] = model.vehicles["household_id"].loc[found[number]["vehicle_id"]].to_numpy()
+    before = set(found[20]["household_id"])
+    assert len(before - set(found[24]["household_id"])) <= 2
+    columns = ["household_id", "trip_id", "destination_id", "customer_id", "departure_time"]
+    both = found[20][columns].merge(found[24][columns])
+    assert len(both) > 0.75 * len(found[20])
+
+
+def test_workers_are_those_who_meet_the_conditions(make):
+    def with_cars(households):
+        households["cars"] = households["household_id"] % 3
+
+    where = {"cars": {"min": 1}, "occupation": ["driver", "clerk"], "persons": {"min": 2, "max": 4}}
+    model = make(lists=with_cars, persons=True, workers={"number": 40, "time": -0.05, "where": where})
+    model.run()
+    households = read(model, "households").loc[cars(model)["household_id"]]
+    assert (households["cars"] >= 1).all() and households["persons"].between(2, 4).all()
+    persons = pd.read_parquet(model.settings.path.parent / "persons.parquet")
+    persons.index = 100 * persons["household_id"] + persons["PNUM"]
+    chosen = persons.loc[cars(model)["person_id"]]
+    assert (chosen["household_id"].to_numpy() == cars(model)["household_id"]).all()
+    assert set(chosen["occupation"]) == {"driver", "clerk"} and len(set(chosen["household_id"])) == 40
+    # Without a list of persons, a household is as likely as another that meets them
+    model = make(lists=with_cars, workers={"number": 40, "time": 0, "where": {"cars": 2}})
+    model.run()
+    assert (read(model, "households")["cars"].loc[cars(model)["household_id"]] == 2).all()
+
+
+def test_workers_live_near_their_depot_by_the_coefficient_of_time(make):
+    minutes = {}
+    for time in (-0.02, -0.3):
+        model = make(workers={"number": 60, "time": time})
+        model.run()
+        minutes[time] = model.trips.query("segment == 'gig' and trip_id == 1")["minutes"].mean()
+    assert minutes[-0.3] < 0.6 * minutes[-0.02]
+
+
+def test_workers_are_tied_to_carriers_depots_and_zones(make):
+    model = make(carriers=["express"])
+    model.run()
+    assert set(cars(model)["carrier"]) == {"parcels: express"}
+    zones = read(model, "zones")
+    depots, area = sorted(set(zones["post"]))[:2], [int(zone) for zone in zones.index[::2]]
+    model = make(carriers=["post"], depots=[int(depot) for depot in depots], zones=area)
+    model.run()
+    stops = model.trips.query("segment == 'gig' and customer_id >= 0")
+    assert set(depot_of(model)) == set(depots) and stops["destination_id"].isin(area).all()
+    # They are at each depot by its parcels for the zones that they go to
+    here = zones[zones["post"].isin(depots) & zones.index.isin(area)]
+    share = here.groupby("post")["households"].sum() / here["households"].sum()
+    found = depot_of(model).value_counts(normalize=True)
+    assert found.loc[depots].to_numpy() == pytest.approx(share.loc[depots].to_numpy(), abs=0.15)
+
+
+def test_bans_choose_the_workers_and_their_customers(make):
+    model = make(workers={"number": 150, "time": -0.02})
+    depots = set(read(model, "zones")[["post", "express"]].to_numpy().ravel())
+    centre = [zone for zone in model.zone_ids[:15].tolist() if zone not in depots]
+    model.settings.bans = ban(centre, ["car"], fuel="combustion")
+    model.run()
+    trips = model.trips.query("segment == 'gig'").join(model.tours.set_index("tour_id")["electric"], "tour_id")
+    inside = trips["destination_id"].isin(centre) | trips["origin_id"].isin(centre)
+    assert trips.loc[inside, "electric"].all() and not trips.loc[~inside, "electric"].all()
+    assert trips.loc[inside, "customer_id"].max() > 0 and not len(model.undone)
+    model.settings.bans = ban(centre, ["car"])
+    model.run()
+    trips = model.trips.query("segment == 'gig'")
+    assert not trips["destination_id"].isin(centre).any() and not cars(model)["base_zone_id"].isin(centre).any()
+    # Where only the vans are banned, workers bring what they can, before anything else
+    model.settings.bans = ban(centre, ["lcv"])
+    model.run()
+    brought = model.trips.query("customer_id >= 0 and destination_id in @centre")
+    assert set(brought["segment"]) == {"gig"} and set(model.undone["zone_id"]) <= set(centre)
+    assert len(brought) > 2 * len(model.undone)
+
+
+def test_cars_move_in_no_zone_during_the_hours_of_a_ban(make):
+    model = make(workers={"number": 100, "time": -0.05}, start_hours={14: 0.5, 17: 0.5})
+    centre = model.zone_ids[1:15]
+    model.settings.bans = ban(centre, ["car"], periods=["am", "midday"])
+    model.run()
+    trips = model.trips.query("segment == 'gig'")
+    shut = trips["period"].isin(["am", "midday"])
+    assert not trips.loc[shut, "destination_id"].isin(centre).any()
+    assert trips.loc[~shut, "destination_id"].isin(centre).any()
+
+
+def test_the_range_of_electric_cars_limits_their_tours(make):
+    model = make(car={"range": 60, "electric": 0.5}, workers={"number": 60, "time": -0.02})
+    model.run()
+    km = cars(model).query("tours > 0").groupby("electric")["km"].max()
+    assert km[True] <= 60 < km[False]
+
+
+def test_workers_without_parcels_or_out_of_reach_are_warned_of(make, caplog):
+    model = make(parcels={"parcels": {"households": {"persons": 0.001}}}, workers={"number": 500, "time": -0.1})
+    with caplog.at_level(logging.WARNING, "simplefreight"):
+        model.run()
+    idle = (cars(model)["tours"] == 0).sum()
+    assert idle and f"{idle} of the 500 gig workers with a car get no parcels" in caplog.text
+    assert not (model.trips["segment"] == "parcels").any() and not len(model.undone)
+    caplog.clear()
+    depots = set(read(model, "zones")[["post", "express"]].to_numpy().ravel())
+    model.settings.bans = ban(depots, ["car"])
+    model.run()
+    assert "500 of the 500 gig workers with a car are too far from the depots" in caplog.text
+
+
+def test_calibration_finds_the_workers_and_where_they_live(make):
+    model = make(workers={"number": 60, "time": -0.3})
+    model.settings.replications = 5
+    model.run()
+    goal = model.totals().loc["gig"]
+    workers = model.settings.segments["gig"]["workers"]
+    workers |= {"number": 40.0, "time": -0.05}
+    targets = [("vehicle_days", "gig", goal["vehicle_days"]), ("trip_km", "gig", goal["trip_km"])]
+    model.calibrate(pd.DataFrame(targets, columns=["measure", "group", "target"]))
+    assert model.totals().loc["gig", "km"] == pytest.approx(goal["km"], rel=0.03)
+    workers = model.settings.segments["gig"]["workers"]
+    assert workers["number"] == pytest.approx(60, rel=0.02) and workers["time"] < -0.15
+
+
+def test_threads_change_nothing_and_every_table_has_the_workers(make, tmp_path):
+    model = make(car={"kwh_per_km": 0.2, "charger_kw": 7.0})
+    model.run()
+    tours, vehicles = model.tours, cars(model)
+    assert model.charging().query("assignment_class == 'car'")["kwh"].sum() == pytest.approx(
+        0.2 * vehicles.query("electric")["km"].sum()
+    )
+    assert np.asarray(model.trip_matrices("midday")["car"]).sum() > 0
+    model.write_outputs(tmp_path / "out", summary=True)
+    model.settings.threads = 1
+    model.run()
+    pd.testing.assert_frame_equal(model.tours, tours)
+    model.settings.replications = 3
+    model.run()
+    assert cars(model)["weight"].sum() == pytest.approx(GIG["workers"]["number"])
+
+
+@pytest.mark.parametrize(
+    "changes, message",
+    [
+        ({"works_for": "mail"}, "works_for: expected parcels, got 'mail'"),
+        ({"carriers": ["mail"]}, "carriers: expected some of post, express"),
+        ({"depots": [20]}, "zone 20 has no depot of its carriers"),
+        ({"zones": "inner"}, "no numeric column 'inner'"),
+        ({"workers": {"time": 0}}, "missing key 'number'"),
+        ({"workers": {"number": 5, "time": 0, "where": {"cars": 1}}}, "neither households nor persons have a column"),
+        ({"workers": {"number": 5, "time": 0, "where": {"persons": 9}}}, "5 workers, .*only 0 households have one"),
+        ({"workers": {"number": 5, "time": 0, "where": {"persons": {"over": 1}}}}, "unknown key 'over'"),
+        ({"electric": "persons"}, "expected shares from 0 to 1"),
+    ],
+)
+def test_settings_that_make_no_sense_are_refused(make, changes, message):
+    with pytest.raises(ValueError, match=message):
+        make(**changes)

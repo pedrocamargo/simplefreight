@@ -1,4 +1,4 @@
-// The example vehicle of a segment: its controls, and what the segment's values do to it
+// The charts of a segment's example vehicle, with its controls, and that of a vehicle class
 
 import * as charts from "./charts.js";
 
@@ -18,13 +18,13 @@ const facts = (items) => `<dl class="facts">${items.map(([name, value]) => `<div
 // The width to draw a chart at, so that its text stays readable in a narrow card
 const chartWidth = (element) => Math.max(340, element.clientWidth);
 
-// The factor on the odds of a zone by the minutes to it
-function decay(part, segment, values, label) {
-  const { time, time_to_end: toEnd, charge } = segment.next_stop;
+// The factor on the odds of a customer by the minutes to it
+function decay(part, segment, values, label, who = "a customer") {
+  const { time, time_to_end: toEnd, charge } = segment.choice;
   const x = range(41);
   const series =
     toEnd === undefined
-      ? [{ name: "a zone", at: (m) => time * m }]
+      ? [{ name: who, at: (m) => time * m }]
       : [
           { name: "towards the end", at: (m) => (time - toEnd) * m }, // these minutes come off the way back
           { name: "away from it", at: (m) => (time + toEnd) * m },
@@ -45,7 +45,7 @@ function startHours(part, segment) {
   });
 }
 
-// Sequential ------------------------------------------------------------------------------------------------------------
+// Services --------------------------------------------------------------------------------------------------------------
 
 // The chance of a day of 1, 2, ... stops, with the same minutes on every trip, and the hours since the start after each
 function days(segment, minutes) {
@@ -62,16 +62,16 @@ function days(segment, minutes) {
   return found;
 }
 
-const sequential = {
+const services = {
   inputs: (segment) => [
     number("minutes", "minutes between stops", 10, 1, 60, 1),
-    ...(segment.next_stop.charge === undefined ? [] : [number("charge", "daily charge of a zone", segment.daily_charge || 10, 0, Math.max(50, 2 * segment.daily_charge), 1)]),
+    ...(segment.choice.charge === undefined ? [] : [number("charge", "daily charge of a zone", segment.daily_charge || 10, 0, Math.max(50, 2 * segment.daily_charge), 1)]),
   ],
   note: "An example, not a forecast: every trip of this vehicle takes the same minutes, as the page doesn't read the skims.",
-  cards: [
+  cards: () => [
     card("day", "How many stops it makes"),
-    card("on", "Go on or finish", "The chance to make another stop after one, by the hours since the start"),
-    card("decay", "Where to next", "The factor on the odds of a zone, by the minutes to it"),
+    card("on", "Go on or end the day", "The chance to make another stop after one, by the hours since the start"),
+    card("decay", "Next customer", "The factor on the odds of a customer, by the minutes to it"),
     card("start", "When it starts"),
   ],
   draw(part, segment, values) {
@@ -106,56 +106,107 @@ const sequential = {
   },
 };
 
-// Planned ---------------------------------------------------------------------------------------------------------------
+// Goods and parcels -----------------------------------------------------------------------------------------------------
 
 // The most stops of a tour with the same minutes to and between all its stops, and which limit it meets
-function fullTour(segment, depot, between) {
-  const fit = Math.floor((60 * segment.max_hours - 2 * depot + between) / (between + segment.stop_minutes) + 1e-9);
+function fullTour(segment, base, between) {
+  const fit = Math.floor((60 * segment.max_hours - 2 * base + between) / (between + segment.stop_minutes) + 1e-9);
   return { stops: Math.max(0, Math.min(segment.max_stops, fit)), limit: fit < segment.max_stops ? "max_hours" : "max_stops" };
 }
 
-const planned = {
-  inputs: (segment) => [
-    number("depot", "minutes from the depot", 15, 1, 120, 1),
-    number("between", "minutes between stops", 5, 0.5, 60, 0.5),
-    number("stops", "stops of the depot", Math.max(1, Math.round(segment.largest)), 1, Math.max(100, Math.ceil(2 * segment.largest)), 1),
-  ],
-  note: "An example, not a forecast: every stop is as far from the depot and from the next, as the page doesn't read the skims. The depot starts with the stops of the zone that has most.",
-  cards: [
-    card("tour", "A full tour"),
-    card("fit", "Stops of a full tour", "By the minutes between stops, at the same distance from the depot"),
-    card("decay", "Where the stops go", "The factor on the odds of a zone, by its free-flow minutes from the depot"),
-    card("start", "When it starts"),
-  ],
-  draw(part, segment, values) {
-    const { stops, limit } = fullTour(segment, values.depot, values.between);
-    if (stops) {
-      const minutes = [2 * values.depot, (stops - 1) * values.between, stops * segment.stop_minutes];
-      const total = minutes.reduce((a, b) => a + b, 0);
-      const names = ["to and from the depot", "between stops", "at stops"];
-      const series = names.map((name, i) => ({ name, color: [ORANGE, GREEN, BLUE][i], values: [minutes[i] / total] }));
-      part("tour").innerHTML =
-        facts([
-          ["Stops", format(stops)],
-          ["Hours", hoursText(total / 60)],
-          ["Limited by", `<code>${limit}</code>`],
-          ["Tours of the depot, at least", format(Math.ceil(values.stops / stops))],
-        ]) + charts.stacked(["time of the tour"], series);
-    } else {
-      part("tour").innerHTML = '<p class="warning">Too far: the model leaves out zones that no tour reaches within max_hours.</p>';
-    }
-    const x = range(61).map((i) => Math.max(0.5, i / 2));
-    part("fit").innerHTML = charts.lines({
-      x,
-      series: [{ name: "stops", color: BLUE, values: x.map((m) => fullTour(segment, values.depot, m).stops) }],
-      label: "minutes between stops",
-      mark: values.between,
-      width: chartWidth(part("fit")),
-    });
-    decay(part, segment, values, "free-flow minutes from the depot");
-    startHours(part, segment);
-  },
+// The segment as it is for a firm, whose number of stops a tour may be its own, with its stops within `stop_hours`
+function ofFirm(segment, values) {
+  const most = segment.rounds ? values.most : segment.max_stops;
+  const { stop_minutes: minutes, stop_hours: hours = Infinity } = segment;
+  return { ...segment, max_stops: most, stop_minutes: Math.min(minutes, (60 * hours) / most) };
+}
+
+function roundInput({ rounds }) {
+  const total = rounds.reduce((sum, [, share]) => sum + share, 0);
+  const mean = rounds.reduce((sum, [stops, share]) => sum + stops * share, 0) / total;
+  return number("most", "most stops of its tours", rounds.reduce((best, [stops]) => (Math.abs(stops - mean) < Math.abs(best - mean) ? stops : best), rounds[0][0]), rounds[0][0], rounds.at(-1)[0], 1);
+}
+
+// The tours from a base: a firm with deliveries, or a parcel depot. `chosen` is who is chosen by the time to it, if any;
+// a worker with `home` comes from there to the base, and goes back there from the last stop
+function rounds(owner, things, chosen, home = false) {
+  // Half of the minutes to the first stop and from the last
+  const reach = (values) => values.base + (home ? values.home / 2 : 0);
+  return {
+    inputs: (segment) => [
+      ...(home ? [number("home", `minutes from home to the ${owner}`, 10, 1, 120, 1)] : []),
+      number("base", home ? `minutes from the ${owner} to the stops, and then home` : `minutes from the ${owner}`, 15, 1, 120, 1),
+      number("between", "minutes between stops", 5, 0.5, 60, 0.5),
+      number("stops", `${things} of the ${owner}`, Math.max(1, Math.round(segment.largest)), 1, Math.max(100, Math.ceil(2 * segment.largest)), 1),
+      ...(segment.rounds ? [roundInput(segment)] : []),
+    ],
+    note: `An example, not a forecast: every stop is as far from the ${owner} and from the next, as the page doesn't read the skims. The example starts with the most ${things} that a ${owner} is likely to have.`,
+    cards: (segment) => [
+      card("tour", "A full tour"),
+      card("fit", "Stops of a full tour", `By the minutes between stops, at the same distance from the ${owner}`),
+      ...(segment.rounds ? [card("rounds", "Which firms have long tours", "The share of the firms by the most stops of their tours")] : []),
+      ...(chosen ? [card("decay", chosen.title, `The factor on the odds of ${chosen.who}, by its free-flow minutes to the ${chosen.to}`)] : []),
+      card("start", "When it starts"),
+    ],
+    draw(part, all, values) {
+      const segment = ofFirm(all, values);
+      const { stops, limit } = fullTour(segment, reach(values), values.between);
+      if (stops) {
+        const minutes = [2 * reach(values), (stops - 1) * values.between, stops * segment.stop_minutes];
+        const total = minutes.reduce((a, b) => a + b, 0);
+        const names = [home ? `to the ${owner}, the stops and home` : `to and from the ${owner}`, "between stops", "at stops"];
+        const series = names.map((name, i) => ({ name, color: [ORANGE, GREEN, BLUE][i], values: [minutes[i] / total] }));
+        part("tour").innerHTML =
+          facts([
+            ["Stops", format(stops)],
+            ["Hours", hoursText(total / 60)],
+            ["Limited by", `<code>${limit}</code>`],
+            [home ? `Workers for the ${things} of the ${owner}, at least` : `Tours of the ${owner}, at least`, format(Math.ceil(values.stops / stops))],
+          ]) + charts.stacked(["time of the tour"], series);
+      } else {
+        part("tour").innerHTML = '<p class="warning">Too far: no tour gets there and back within max_hours.</p>';
+      }
+      const x = range(61).map((i) => Math.max(0.5, i / 2));
+      part("fit").innerHTML = charts.lines({
+        x,
+        series: [{ name: "stops", color: BLUE, values: x.map((m) => fullTour(segment, reach(values), m).stops) }],
+        label: "minutes between stops",
+        mark: values.between,
+        width: chartWidth(part("fit")),
+      });
+      if (segment.rounds) {
+        const shares = Object.fromEntries(segment.rounds);
+        const total = segment.rounds.reduce((sum, [, share]) => sum + share, 0);
+        part("rounds").innerHTML = charts.columns(range(segment.rounds.at(-1)[0]).map((i) => (shares[i + 1] ?? 0) / total), {
+          first: 1,
+          label: "most stops of a tour",
+          width: chartWidth(part("rounds")),
+          tip: (n, share) => `Up to ${n} stop${n > 1 ? "s" : ""}: ${percent(share)} of the firms`,
+        });
+      }
+      if (chosen) decay(part, segment, values, `free-flow minutes to the ${chosen.to}`, chosen.who);
+      startHours(part, segment);
+    },
+  };
+}
+
+const EXAMPLES = {
+  services,
+  goods: rounds("firm", "deliveries", { title: "Who brings a delivery", who: "a supplier", to: "customer" }),
+  parcels: rounds("depot", "parcels"),
+  gig: rounds("depot", "parcels", { title: "Who works", who: "a person", to: "depot" }, true),
 };
+
+// A vehicle class -------------------------------------------------------------------------------------------------------
+
+// The vehicles that a firm of each industry is expected to have, by its jobs
+export function drawClass(root, data) {
+  root.innerHTML = `<section class="sim-card"><h3>Vehicles of a firm, by its jobs</h3><p class="note">Expected numbers, for the industries with most vehicles of the class, up to the jobs that 99% of firms are below. Firms with a known number keep it.</p><div></div></section>`;
+  const x = [...new Set(range(41).map((i) => Math.round(1 + (i * (data.largest - 1)) / 40)))];
+  const series = data.industries.map(([name, level, power], i) => ({ name, color: charts.SERIES[i], values: x.map((jobs) => level * jobs ** power) }));
+  const chart = root.querySelector(".sim-card > div");
+  chart.innerHTML = charts.legend(series) + charts.lines({ x, series, label: "jobs of the firm", width: chartWidth(chart) });
+}
 
 // The page part ---------------------------------------------------------------------------------------------------------
 
@@ -165,7 +216,7 @@ const control = (v, value) => `<div class="variable" data-name="${v.name}"><span
 
 // Draws the example vehicle of a segment into `root`, keeping what was set in `saved`
 export function drawVehicle(root, node, segment, saved) {
-  const example = { sequential, planned }[segment.tour];
+  const example = EXAMPLES[segment.chain];
   const inputs = example.inputs(segment);
   if (!saved.has(node)) saved.set(node, {});
   const set = saved.get(node);
@@ -175,7 +226,7 @@ export function drawVehicle(root, node, segment, saved) {
 
   function build() {
     const now = values();
-    root.innerHTML = `<p class="note">${example.note}</p><div class="step-grid"><div class="step-main">${example.cards.join("")}</div>
+    root.innerHTML = `<p class="note">${example.note}</p><div class="step-grid"><div class="step-main">${example.cards(segment).join("")}</div>
       <div class="vehicle"><h3>Vehicle</h3>${inputs.map((v) => control(v, now[v.name])).join("")}
       <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-reset>Reset</button></div></div>`;
     draw();

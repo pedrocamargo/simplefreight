@@ -44,23 +44,11 @@ class Skims:
         self._set(None, matrix, classes)
 
     def _set(self, period: str | None, matrix: AequilibraeMatrix, classes: Sequence[str] | None) -> None:
-        road = self._read(matrix, "time"), self._read(matrix, "distance")
+        time, distance = (read_skim(matrix, core, self._ids, self._ratio) for core in ("time", "distance"))
         for name in self._classes if classes is None else classes:
             if name not in self._classes:
                 raise ValueError(f"unknown class {name!r}; expected one of {', '.join(self._classes)}")
-            self._road[name, period] = road
-
-    def _read(self, matrix: AequilibraeMatrix, core: str) -> np.ndarray:
-        at = pd.Index(np.asarray(matrix.index).astype(np.int64)).get_indexer(self._ids)
-        if (at < 0).any():
-            raise ValueError(f"the index of the skims has no zone {self._ids[at < 0][0]}")
-        if core not in matrix:
-            raise ValueError(f"the skims have no core {core!r}; expected time and distance")
-        values = np.asarray(matrix[core])[np.ix_(at, at)].astype(np.float32)
-        values[~np.isfinite(values)] = np.inf
-        np.fill_diagonal(values, np.inf)
-        np.fill_diagonal(values, self._ratio * values.min(axis=1))
-        return values
+            self._road[name, period] = time, distance
 
     def road(self, vehicle_class: str, period: str) -> tuple[np.ndarray, np.ndarray]:
         """The times and distances of a class in a period"""
@@ -73,3 +61,18 @@ class Skims:
         if (vehicle_class, None) not in self._road:
             raise ValueError(f"no free-flow skims of class {vehicle_class!r}: call skims.set_free_flow")
         return self._road[vehicle_class, None][0]
+
+
+def read_skim(matrix: AequilibraeMatrix, core: str, zones: np.ndarray, ratio: float) -> np.ndarray:
+    """float32 (Z, Z), a core of a skim for the ids `zones`: inf without a path and, within a zone, `ratio` times the
+    smallest value from it to another"""
+    at = pd.Index(np.asarray(matrix.index).astype(np.int64)).get_indexer(zones)
+    if (at < 0).any():
+        raise ValueError(f"the index of the skims has no zone {zones[at < 0][0]}")
+    if core not in matrix:
+        raise ValueError(f"the skims have no core {core!r}; expected time and distance")
+    values = np.asarray(matrix[core])[np.ix_(at, at)].astype(np.float32)
+    values[~np.isfinite(values)] = np.inf
+    np.fill_diagonal(values, np.inf)
+    np.fill_diagonal(values, ratio * values.min(axis=1))
+    return values

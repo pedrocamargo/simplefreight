@@ -1,15 +1,15 @@
 # %% [raw]
 # ---
 # title: "A truck ban and a daily charge in the centre"
-# description: "Two policies by zone, who reacts to them, and what it does to km, hours and revenue."
+# description: "Bans and a charge by zone in the settings, who reacts to them, and what that does to km and hours."
 # categories: [Full example]
 # order: 2
 # ---
 
 # %% [markdown]
-# Two scenarios for the town's centre: rigid trucks may not stop there from 6:00 to 9:00, and light commercial vehicles
-# pay a charge once a day. The [zone rules](../files/zone-rules.qmd) hold both, and
-# [policies by zone](../concepts/policies.qmd) says how vehicles react.
+# Three scenarios for the town's centre: rigid trucks may not stop there from 6:00 to 9:00, they may not at any hour,
+# and light commercial vehicles pay a charge once a day. The [settings](../files/settings.qmd#bans) hold the bans and
+# charges, and [policies and electric fleets](../concepts/policies.qmd) says how vehicles react.
 #
 # The values of the model are made up, so the size of the effects means nothing. Who reacts is what to look at.
 
@@ -20,44 +20,49 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
+import yaml
 from aequilibrae.project.project import Project
+
+from simplefreight import FreightModel
 
 temporary = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # removed when the example ends
 root = Path(shutil.copytree("mount_isa", Path(temporary.name) / "mount_isa"))
 with Project.open(root) as project:
     model = project.run["freight_model"]()
-    zones = project.tables.zones.data.set_index("zone_id")
+firms = pd.read_csv(root / "freight" / "firms.csv")
 base = {"totals": model.totals(), "tours": model.tours, "trips": model.trips}
 
 # %% [markdown]
 # The centre is the three zones with most retail jobs:
 
 # %%
-centre = zones.emp_retail.nlargest(3).index.to_numpy()
+centre = firms[firms.industry == "retail"].groupby("zone_id").jobs.sum().nlargest(3).index.tolist()
 centre
 
 # %% [markdown]
 # ## A truck ban in the morning
 
+# This is what a ban looks like in `settings.yml`:
+
 # %%
-ban = pd.DataFrame(
-    [
-        {"zone_id": zone, "class": "rigid", "period": period, "closed": 1}
-        for zone in centre
-        for period in ("am1", "am2", "am3")
-    ]
-)
-model.set_zone_rules(ban)
+ban = {"centre": {"zones": centre, "vehicles": ["rigid"], "periods": ["am1", "am2", "am3"]}}
+print(yaml.safe_dump({"bans": ban}, sort_keys=False))
+
+# %% [markdown]
+# Between runs, it can be set in Python too:
+
+# %%
+model.settings.bans = ban
 model.run()
 banned = {"totals": model.totals(), "tours": model.tours, "trips": model.trips}
-columns = ["vehicle_days", "stops", "km", "hours"]
+columns = ["vehicle_days", "tours", "stops", "km", "undone"]
 pd.concat({"base": base["totals"][columns], "ban": banned["totals"][columns]}, axis=1).loc["deliveries"].unstack(
     0
 ).round(1)
 
 # %% [markdown]
-# The deliveries keep their stops and tours, and leave at other hours. A trip takes the rule of the period that it
-# starts in, so none sets out for a stop in the centre from 6:00 to 9:00:
+# The same customers get their deliveries, at other hours. The period in which a trip starts is what counts, so none
+# sets out for a stop in the centre from 6:00 to 9:00:
 
 
 # %%
@@ -80,41 +85,81 @@ ax.legend(frameon=False)
 ax.spines[["top", "right"]].set_visible(False)
 
 # %% [markdown]
-# The light vehicles have no rule, and not one of their tours changed:
+# The light vehicles have no ban, and not one of their tours changed:
 
 # %%
 light = [result["tours"].query("assignment_class == 'lcv'").reset_index(drop=True) for result in (base, banned)]
 light[0].drop(columns="tour_id").equals(light[1].drop(columns="tour_id"))
 
 # %% [markdown]
+# ## A ban for the whole day
+#
+# Now no rigid truck may stop in the centre at any hour. A firm there can't have one either. If the list of firms says
+# that it does, the model stops before it runs and names the firm:
+
+# %%
+listed = firms.copy()
+shop = listed.index[(listed.industry == "retail") & listed.zone_id.isin(centre)][0]
+listed.loc[shop, "rigid"] = 2  # the trucks that this firm is known to have, and empty for all others
+listed.to_csv(root / "freight" / "firms_listed.csv", index=False)
+settings = yaml.safe_load((root / "freight" / "settings.yml").read_text(encoding="utf-8"))
+settings |= {"firms": "firms_listed.csv", "bans": {"centre": {"zones": centre, "vehicles": ["rigid"]}}}
+_ = (root / "freight" / "banned.yml").write_text(yaml.safe_dump(settings, sort_keys=False), encoding="utf-8")
+try:
+    FreightModel(root / "freight" / "banned.yml")
+except ValueError as error:
+    print(error)
+
+# %% [markdown]
+# The list of the example says nothing of the trucks of its firms, so the model draws them, and none in the centre. No
+# firm may then deliver there with a rigid truck, and the deliveries of the centre are in `model.undone`. With vans as
+# the second choice of the segment, firms that have vans bring them:
+
+# %%
+model.settings.bans = settings["bans"]
+goods = model.settings.segments["deliveries"]
+rows = {}
+for vehicles in (["rigid"], ["rigid", "lcv"]):
+    goods["vehicles"] = vehicles
+    model.run()
+    stops = model.trips.query("segment == 'deliveries' and customer_id >= 0")
+    inside = stops[stops.destination_id.isin(centre)].groupby("assignment_class", observed=False).weight.sum()
+    rows[", ".join(vehicles)] = {
+        "by truck, in the centre": inside["rigid"],
+        "by van, in the centre": inside["lcv"],
+        "not done": len(model.undone),
+    }
+goods["vehicles"] = ["rigid"]
+model.settings.bans = {}
+pd.DataFrame(rows).astype(int)
+
+# %% [markdown]
 # ## A daily charge
 #
 # Light vehicles pay 15 for a day in the centre. The `charge` coefficient of `trades` is −0.1, so for a vehicle that
-# hasn't paid, a centre zone has $e^{-1.5}$, 22%, of its odds. Parcel tours are planned, and pay without reacting.
+# hasn't paid, a customer in the centre has $e^{-1.5}$, 22%, of its odds. `care` has the same. Parcel tours are planned,
+# and pay without reacting.
 
 # %%
-charge = pd.DataFrame({"zone_id": centre, "class": "lcv", "period": "all", "daily_charge": 15})
-model.set_zone_rules(charge)
+model.settings.charges = {"centre": {"zones": centre, "vehicles": ["lcv"], "price": 15}}
 model.run()
 charged = {"totals": model.totals(), "tours": model.tours, "trips": model.trips}
 columns = ["stops_per_tour", "km", "trip_km", "daily_charges"]
 pd.concat({"base": base["totals"][columns], "charge": charged["totals"][columns]}, axis=1).drop("deliveries").round(1).T
 
 # %% [markdown]
-# Trades vehicles are the same ones in both runs, by `base_zone_id` and `number`. By what they did in the
+# The firms have the same vans in both runs, so `vehicle_id` names the same one. By what the vans of trades did in the
 # base:
 
+
 # %%
-key = ["base_zone_id", "number"]
-
-
 def trades(result: dict) -> pd.DataFrame:
     """The trades vehicles of a run: their km, and if they stop in the centre"""
     tours = result["tours"].query("segment == 'trades'").set_index("tour_id")
     trips = result["trips"][result["trips"].tour_id.isin(tours.index)]
     stops = trips[trips.trip_id <= trips.tour_id.map(tours.stops)]  # all but the trip to the end of the day
     inside = stops.destination_id.isin(centre).groupby(stops.tour_id).any()
-    return tours.assign(inside=inside).set_index(key)
+    return tours.assign(inside=inside).set_index("vehicle_id")
 
 
 before, after = trades(base), trades(charged)

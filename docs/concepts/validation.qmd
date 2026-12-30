@@ -1,0 +1,83 @@
+---
+title: "What was tested"
+description: "How the tours compare with traffic counts and surveys, where they fell short, and what that asks of you."
+---
+
+A model of tours is only worth its trouble if it does no worse on the roads than a simple one. So the goods tours were
+held to a mark, set before the runs: an error at truck counts at most 5% above that of a gravity model of the same
+city, with the whole 90% range.
+
+In the runs called "earlier version", suppliers chose their customers. Now, as in the prototype, deliveries choose their
+supplier.
+
+## Trucks
+
+| Compared with counts | Result |
+| --- | --- |
+| **The package, Chicago** | small, medium and large trucks pass |
+| **The package, São Paulo** | city streets pass; highways too, but only just, and [a few sites](#sites) decide it |
+| Prototype, Chicago | small, medium and large trucks pass |
+| Prototype, São Paulo | city streets and highways pass |
+| Prototype, Rio de Janeiro | trucks of two axles pass; larger ones miss by one point |
+| Earlier version, São Paulo, trucks of factories, wholesalers and carriers | passes |
+| Earlier version, São Paulo, trucks of firms of all industries | misses by two points on city streets in the morning, passes elsewhere |
+| Earlier version, Toowoomba, rigid trucks, with the trip rates of its gravity model as weights | the same error, but 34 sites are too few to pass the mark |
+
+So the errors are mostly about those of the gravity model, and not lower. Only for the trucks of two axles in Rio were they
+clearly lower, by 13%. What the tours add are the firms, their vehicles, and their answers to [policies](policies.qmd).
+
+Two things made the difference:
+
+- **Firms that differ.** With the same rounds for all, the tours missed in Chicago. Give the [rounds of each
+  firm](goods.qmd#rounds) from a survey.
+- **Zones that get their part of the deliveries.** Where suppliers chose their customers, zones near many of them got too
+  many. In Toowoomba, the error was then a seventh higher. That is why deliveries now [start with who gets
+  them](goods.qmd#deliveries).
+
+What to check in your own model:
+
+- **How many firms have trucks.** It sets [the stops of a tour](goods.qmd#share), and with half as many in São Paulo the
+  morning missed the mark by a point.
+- **Large trucks.** Few firms have them, and they have long rounds. São Paulo's make 5.9 stops a tour in the model, and too
+  few rounds of 16 stops or more.
+
+### What the counts can't tell {#sites}
+
+São Paulo has 31 highway sites, on six roads, where most trucks are local. There, the range of the error ends at 1.047,
+for a mark of 1.05. Without four of these sites, the models of tours have an error 7% to 10% above that of the gravity
+model instead of 4% below it. So these highways are too few to choose between models.
+
+Counts also say little about who owns the trucks. An earlier version of the package gave São Paulo's large trucks to far
+too many firms, and its error at the counts was the same as now. Only the stops of their tours showed it: 3.7, and now
+5.9. So compare the stops of the tours with a survey too, and not only the volumes with counts.
+
+## A whole model: Hobart {#hobart}
+
+In Hobart, the package runs inside a [simpletour](https://pedrocamargo.github.io/simpletour/) model, which assigns its
+vehicles with all other traffic in each iteration. It replaced trip rates and a gravity model with the same km of vans and
+trucks. RMSE at the count sites that the model doesn't use:
+
+| | Trip rates and gravity | The package |
+| --- | ---: | ---: |
+| Trucks, 2021, 106 sites | 41.1% | 36.7% |
+| Trucks, 2025, 105 sites | 35.1% | 35.1% |
+| All vehicles, 2021, 126 sites | 22.1% | 22.1% |
+| All vehicles, 2025, 109 sites | 21.9% | 22.3% |
+
+**The gain of 2021 is not a blind test.** The first run met all its targets, and still did worse than the gravity model: works
+trucks and vans went too often to large employers. A `jobs_power` of 0.5 for their customers put that right, and it was
+chosen on the counts of 2021. In 2025 the package does as well as the gravity model for trucks, within the mark, and no
+better.
+
+So look at the counts even when every target is met. The targets hold how many vehicles there are and how far they go, not
+where.
+
+## Vans
+
+::: {.callout-warning}
+## Vans are not validated against traffic counts
+
+Goods vans, parcels and services have been compared with surveys, for their stops, km and tours. Gig deliveries haven't
+been compared with anything. Most cities count vans with cars. In Rio de Janeiro, which counts them apart, their tours
+missed the mark that trucks were held to. Use their volumes on roads with care.
+:::

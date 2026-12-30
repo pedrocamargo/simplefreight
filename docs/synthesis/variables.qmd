@@ -1,0 +1,89 @@
+---
+title: "Floor area and other variables"
+description: "Another measure of the size of each firm, such as its floor area, from known firms, totals by zone or the area for each job."
+---
+
+Jobs are one measure of the size of a firm, and not always the best one for its deliveries. Any numeric column of the
+[firms](../files/firms.qmd) can [come into the model](../concepts/firms.qmd#variables), and
+[](`~simplefreight.synthesis.synthesise_variable`) makes one where you don't have it for every firm:
+
+```python
+from simplefreight.synthesis import synthesise_variable
+
+per_job = {"retail": 35, "wholesale": 110, "office": 15}  # m², made up
+firms = synthesise_variable(firms, "floor_area", per_job=per_job, totals=floor_area_by_zone)
+```
+
+It works in the same way for the loading docks, the tonnes or the turnover of a firm: anything that adds up and grows with
+its size.
+
+## What you need {#inputs}
+
+| You have | Give |
+| --- | --- |
+| the area of some firms, such as those of a survey or the large warehouses | the column in `firms`, empty for the others |
+| the area by zone, or by larger areas | `totals` |
+| the same by industry or type of building | `totals`, with a column per industry |
+| only the m² for each job, by industry | `per_job` |
+
+- **`totals`** has the zones as its index, named `zone_id`. For larger areas, add a column with the area of each firm to the
+  list, and give the index its name. Totals by zone belong in the [zones table](../files/zones.qmd#in-the-projects-database) of
+  the project, beside the jobs. Without `per_job`, the firms of a zone share its total by their jobs.
+- **`per_job`** is the mean over all the firms of an industry: their total area over their total jobs. With `totals`, only the ratios between
+  industries matter, and it also fills the zones whose total is empty.
+- **`power`** below 1 gives larger firms less of it for each job.
+- **`spread`** makes firms of the same industry and jobs differ, as real ones do. It is the standard deviation of the
+  logarithm: with 0.5, two thirds of the firms are within a factor of 1.65 of the middle one.
+
+Known values never change, and the others make up the rest of each total.
+
+## When it is worth it {#worth}
+
+**An area that only follows the jobs adds nothing new.** If it comes from `per_job` alone, a power of the area does the same
+as a power of the jobs. What adds information is a real source of floor space:
+
+- a survey or census of floor space, as some cities have;
+- the register of buildings, permits or property taxes;
+- the outlines of buildings, times their floors, as totals by type of building. They are the weakest of the three.
+
+::: {.callout-warning}
+## Don't take a firm's floor area from the building under its point
+
+Overture Maps has places and buildings, but a place is one point, and a firm is often a part of a building or several of
+them. In a test in Hobart, three of four places in a building shared it with others, and the largest hospital got 892 m².
+:::
+
+**Test it before you keep it.** In [Hobart](../concepts/validation.qmd#hobart), the outlines of all shops, offices and industry were
+totalled by zone and type. With this area for deliveries and visits, the error at the truck counts stayed the same. With it for
+fleets too, or to place the jobs, it rose in 2021. So the model kept its jobs.
+
+With a good source, the zone with large warehouses and few jobs gets the deliveries that its floor space says. A `spread`
+changes which firms have more vehicles or deliveries, but not where they are, unless you repeat the draw with other seeds.
+
+## In the model {#model}
+
+```yaml
+receives:
+  firms: {retail: 0.02}
+  jobs_power: 0
+  powers: {floor_area: 0.7}
+```
+
+The value of an industry is that of a firm of size 1, here a shop of 1 m². [Targets by
+industry and size](../concepts/calibration.qmd#industries) find both the value and the power, and bands may be of the floor
+area.
+
+## How it works {#method}
+
+Firm $f$ of industry $k$, with $n$ jobs, gets
+
+$$
+a_f = c \, r_k \, n^{p} \, e^{\sigma \varepsilon_f}
+$$
+
+with $r_k$ from `per_job`, $p$ the `power` and $\sigma$ the `spread`. $\varepsilon_f$ is a normal draw
+[keyed](../concepts/keyed-draws.qmd) by the seed, the variable and the firm, so it is the same in every scenario. $c$ gives each
+industry its mean for each job, and each zone or area its total, less what is known.
+
+In a scenario, give [`synthesise_firms`](index.qmd#scenarios) the firms of the base as `known`: they keep their area, and
+only new firms need one.

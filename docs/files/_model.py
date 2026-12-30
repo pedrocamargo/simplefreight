@@ -25,9 +25,9 @@ def excerpt(name: str, key: str) -> None:
     print(f"```yaml\n{yaml.safe_dump({key: section}, sort_keys=False).rstrip()}\n```")
 
 
-def segment(name: str) -> None:
-    """Print a segment of the example's settings, as its file has it"""
+def section(part: str, name: str) -> None:
+    """Print a class or segment of the example's settings, as its file has it"""
     lines = (FREIGHT / "settings.yml").read_text(encoding="utf-8").splitlines()
     first = next(i for i, line in enumerate(lines) if line.startswith(f"  {name}:"))
     last = next((i for i in range(first + 1, len(lines)) if not lines[i].startswith("    ")), len(lines))
-    print("\n".join(["```yaml", "segments:", *lines[first:last], "```"]))
+    print("\n".join(["```yaml", f"{part}:", *lines[first:last], "```"]))

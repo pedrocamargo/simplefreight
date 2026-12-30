@@ -8,7 +8,7 @@ setup = ['--vsenv']
 [project]
 name = "simplefreight"
 dynamic = ["version", "license", "license-files"]  # from meson.build
-description = "Simple tour-based microsimulation of urban commercial vehicles"
+description = "Simple tour-based microsimulation of urban commercial vehicles, from the firms and households of a city"
 readme = "README.md"
 authors = [{ name = "Pedro Camargo" }]
 requires-python = ">=3.11"

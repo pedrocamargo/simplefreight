@@ -1,38 +1,205 @@
 ---
-title: "Performance"
-description: "Time and memory by the size of the city."
+title: "Performance and benchmarks"
+description: "How long a day takes and how much memory it needs, by size of the city, chain and number of threads."
+jupyter: python3
+execute:
+  echo: false
 ---
 
-A made-up city of 4,000 zones and four periods, with 400,000 vehicles in a sequential segment and 100,000 in a planned
-one, 2.7 million stops in all:
+```{python}
+import json
+import sys
+from pathlib import Path
 
-| | 12 threads | 24 threads |
-| --- | --- | --- |
-| Simulating the day | 4.4 s | 2.6 s |
-| Trip matrices of all periods | 1.8 s | 1.8 s |
-| Peak memory, skims included | 1.6 GB | 1.6 GB |
+sys.path.insert(0, "../files")
+import matplotlib.pyplot as plt
+from _model import COLORS
 
-Measured on Windows 11 with an Intel Core Ultra 9 285K, with
-[`benchmarks/speed.py`](https://github.com/pedrocamargo/simplefreight/blob/main/benchmarks/speed.py):
+results = json.loads(Path("../benchmarks/results.json").read_text(encoding="utf-8"))
+cases, grid = results["cases"], results["grid"]
+most = max(case["threads"] for case in cases)
+found = {(case["zones"], case["firms"], case["threads"]): case for case in cases}
+by_size = [found[zones, firms, most] for zones, firms in grid["size"]]
+by_firms = [found[zones, firms, most] for zones, firms in grid["firms"]]
+by_threads = sorted(
+    (case for case in cases if [case["zones"], case["firms"]] == grid["threads"]), key=lambda case: case["threads"]
+)
+STYLES = [*((color, "o-") for color in COLORS), (COLORS[2], "o--")]  # parcels with gig workers as parcels, dashed
+CHAINS = {"services": "Services", "goods": "Goods", "parcels": "Parcels", "gig": "Parcels, with gig workers"}
 
-```powershell
-scripts\dev.bat python benchmarks/speed.py 4000 500000 12
+
+def number(value):
+    return f"{value / 1e6:.1f} million" if value >= 1e6 else f"{value:,.0f}"
+
+
+def seconds(value):
+    return f"{value:.1f}" if value >= 0.095 else f"{value:.2f}"
+
+
+def table(rows, header):
+    for row in (header, ["---", *["---:"] * (len(header) - 1)], *rows):
+        print("|", " | ".join(row), "|")
+
+
+def lines(ax, x, series):
+    """A line for each of `series`, named at its end, with the names of close ones moved apart"""
+    for y, (color, style) in zip(series.values(), STYLES, strict=True):
+        ax.plot(x, y, style, color=color, linewidth=2, markersize=5)
+    ax.set(xlim=(0, None), ylim=(0, None))
+    gap, at = 0.08 * ax.get_ylim()[1], -1.0
+    for name, y in sorted(series.items(), key=lambda line: line[1][-1]):
+        at = max(y[-1], at + gap)
+        ax.annotate(name, (x[-1], at), xytext=(8, 0), textcoords="offset points", va="center")
+    ax.spines[["top", "right"]].set_visible(False)
+```
+
+```{python}
+#| output: asis
+day = found[(*grid["threads"], most)]
+four = found.get((*grid["threads"], 4), day)
+print(
+    f"A day of a city of {day['zones']:,} zones, {day['firms']:,} firms and {number(5 * day['firms'])} households takes "
+    f"**{seconds(day['day'])} seconds** with {most} threads and {seconds(four['day'])} with {four['threads']}, and "
+    f"at most **{day['memory_gb']:.1f} GB** of memory with [all its trip matrices](#memory). It has {day['stops'] / 1e6:.1f} million stops, in "
+    f"{day['tours']:,} tours."
+)
+```
+
+The cities are made up: zones over a square of 40 km, straight roads, four periods, five households for each firm, and a
+segment of each [chain](index.qmd#chains). Gig workers bring a fifth of the parcels, and are timed together with the vans
+that bring the rest. Each time is the median of five runs, and has no traffic assignment in it.
+[How it was measured](#measured) is at the end.
+
+## By size of the city {#size}
+
+Zones, firms and households grow together here, with 100 firms and 500 households for each zone.
+
+```{python}
+#| fig-alt: "Seconds of a day by chain against the zones of the city, one line for each chain."
+fig, ax = plt.subplots(figsize=(7, 3.2), layout="constrained")
+lines(ax, [case["zones"] for case in by_size], {title: [c[key] for c in by_size] for key, title in CHAINS.items()})
+ax.set(xlabel="Zones", ylabel="Seconds for a day")
+ax.xaxis.set_major_formatter(lambda value, _: f"{value:,.0f}")
+```
+
+```{python}
+#| output: asis
+header = ["", *[f"{case['zones']:,} zones" for case in by_size]]
+rows = [
+    ["Firms", *[f"{case['firms']:,}" for case in by_size]],
+    ["Vehicles out", *[f"{case['vehicles']:,}" for case in by_size]],
+    ["Stops", *[number(case["stops"]) for case in by_size]],
+    *[[f"{title}, s", *[seconds(case[key]) for case in by_size]] for key, title in CHAINS.items()],
+    ["**The day, all chains, s**", *[f"**{seconds(case['day'])}**" for case in by_size]],
+    ["With a tenth of the zones closed to combustion, s", *[seconds(case["banned"]) for case in by_size]],
+    ["Trip matrices, s", *[seconds(case["matrices"]) for case in by_size]],
+    ["Writing vehicles, tours and trips, s", *[seconds(case["tables"]) for case in by_size]],
+    ["Reading and checking the lists, once, s", *[seconds(case["lists"]) for case in by_size]],
+    ["**Highest memory, GB**", *[f"**{case['memory_gb']:.1f}**" for case in by_size]],
+]
+table(rows, header)
+```
+
+## By number of firms {#firms}
+
+```{python}
+#| output: asis
+print(
+    f"The same {by_firms[0]['zones']:,} zones, with more firms and households in each. This is what more of the city's "
+    "vehicles cost by themselves."
+)
+```
+
+```{python}
+#| output: asis
+header = ["", *[f"{number(case['firms'])} firms" for case in by_firms]]
+rows = [
+    ["Stops", *[number(case["stops"]) for case in by_firms]],
+    *[[f"{title}, s", *[seconds(case[key]) for case in by_firms]] for key, title in CHAINS.items()],
+    ["**The day, all chains, s**", *[f"**{seconds(case['day'])}**" for case in by_firms]],
+    ["**Highest memory, GB**", *[f"**{case['memory_gb']:.1f}**" for case in by_firms]],
+]
+table(rows, header)
+```
+
+## By number of threads {#threads}
+
+`threads` in the [settings](../files/settings.qmd) limits the threads, and 0 takes all. The results are the same.
+
+```{python}
+#| fig-alt: "Times faster than one thread against the number of threads, one line for each chain."
+fig, ax = plt.subplots(figsize=(7, 3.2), layout="constrained")
+counts = [case["threads"] for case in by_threads]
+lines(ax, counts, {title: [by_threads[0][key] / c[key] for c in by_threads] for key, title in CHAINS.items()})
+ax.set(xlabel="Threads", ylabel="Times faster than one", xticks=counts)
+```
+
+```{python}
+#| output: asis
+header = ["Threads", *[str(n) for n in counts]]
+rows = [[f"{title}, s", *[seconds(case[key]) for case in by_threads]] for key, title in CHAINS.items()]
+rows.append(["**The day, all chains, s**", *[f"**{seconds(case['day'])}**" for case in by_threads]])
+table(rows, header)
 ```
 
 ## What takes time
 
-Every stop looks at every zone, so the time grows with stops × zones. Three things keep it low:
+- **Services:** every choice of a customer looks at all the zones, so the time grows with stops × zones.
+- **Goods:** every delivery looks at all the zones with suppliers. The savings of the tours add less.
+- **Parcels:** they choose no zone. The time is that of the tours, and grows with the stops.
+- **Gig workers:** what they add is mostly a draw for each household or person who may work, to choose those who do. So it
+  grows with the size of the list and with the zones, and hardly with the number of workers: 40 times as many took 0.1 s
+  more.
+- **A fleet that [grows](goods.qmd#too-few)** plans the day of goods again with each size that it tries: three to
+  five in our tests, for fleets that had to be 1.5 to 7 times as large.
 
-- The factor of time is computed once for each pair of zones and period, not for each vehicle.
-- Most zones are ruled out for a vehicle by comparing its random number, before the costly logarithm.
-- Planned tours sort the savings once, with a radix sort, and try only near neighbours.
+What keeps it low:
 
-## Memory
+- The zone of a customer or supplier is drawn first, and then the one among those of the zone. So the number of
+  households hardly changes the time of a choice.
+- The factor of time is computed once for each pair of zones, not for each vehicle or delivery.
+- Most zones are ruled out by comparing a random number, before the costly logarithm.
+- Planned tours sort the savings only once, as in @camargo2025, with a radix sort, and try only near neighbours.
 
-The skims are most of it: 4 bytes for time and 4 for distance, for each pair of zones, period and set of classes with
-skims of their own. For 4,000 zones that is 128 MB a period. Classes that share a road network should share its skims
-([skims](../files/skims.qmd)).
+## Memory {#memory}
 
-Vehicles add little, as only one period's factors are held at a time.
+The trip matrices are most of it. They take 8 bytes for each pair of zones, period and class of vehicles, and the tables
+above are for those of all four periods at once. So make them period by period, as the assignment needs them. For the
+city of 4,000 zones and 400,000 firms, with three classes:
 
-`threads` in the [settings](../files/settings.qmd) limits the threads, and 0 takes all. The results are the same.
+| Highest memory | GB |
+| --- | ---: |
+| The day, without trip matrices | 1.4 |
+| With the matrices of one period at a time | 2.1 |
+| With those of all four periods | 3.2 |
+
+The skims are next: 4 bytes for time and 4 for distance, for each pair of zones and period, and again for free flow. For
+4,000 zones that is 128 MB each, or 0.6 GB here. Classes with skims of their own need as much again, so those that share
+a road network should share its skims ([skims](../files/skims.qmd)).
+
+The lists and the day add little for each firm, as the table [by number of firms](#firms) shows, and only one period's
+factors are held at a time.
+
+## How it was measured {#measured}
+
+```{python}
+#| output: asis
+table(list(results["computer"].items()), ["Computer", ""])
+busy = [case["cpu_before"] for case in cases]
+print(
+    f"\nEach case ran in a process of its own. Before each, other programs used {min(busy):.0f}% to {max(busy):.0f}% of "
+    "the processor."
+)
+```
+
+[`benchmarks/speed.py`](https://github.com/pedrocamargo/simplefreight/blob/main/benchmarks/speed.py) makes the cities and
+writes the results that this page reads, in about twenty minutes:
+
+```bash
+python benchmarks/speed.py            # on an idle computer
+python benchmarks/speed.py --smoke    # small cities, to try the script
+python docs/scripts/build.py render   # these pages, with the new results
+```
+
+Memory is the highest working set from the time that the skims are in. It has the lists, the skims, the vehicles, tours
+and trips of a day, and the trip matrices.

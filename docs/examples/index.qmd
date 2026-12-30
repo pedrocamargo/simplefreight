@@ -1,6 +1,6 @@
 ---
 title: "Examples"
-description: "Full runs, single vehicles, synthetic firms and calibration, on the example model. Each can be downloaded as a notebook or a script."
+description: "Full runs, single decisions, synthetic firms and depots, and calibration, on the example model. Each can be downloaded as a notebook or a script."
 toc: true
 listing:
   - id: full
@@ -17,7 +17,7 @@ listing:
     page-size: 100
   - id: firms
     contents: "*.ipynb"
-    include: {categories: "Synthetic firms"}
+    include: {categories: "Lists"}
     template: ../_templates/gallery.ejs
     sort: order
     page-size: 100
@@ -55,7 +55,7 @@ licences](../files/index.qmd#data-and-licences)).
 ::: {#steps}
 :::
 
-## Synthetic firms
+## Firms and depots
 
 ::: {#firms}
 :::

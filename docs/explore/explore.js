@@ -1,20 +1,26 @@
 // The Explore page: loads Pyodide on the first click, writes the model's files into its file system and shows what
-// explore.py returns, the segments in a list beside the open one. The files never leave the browser.
+// explore.py returns, the pages in a list beside the open one. The files never leave the browser.
 
 import { escape, format, startTooltips } from "./charts.js";
-import { drawVehicle } from "./vehicle.js";
+import { drawClass, drawVehicle } from "./vehicle.js";
 
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 const SKIPPED = new Set([".git", ".venv", "node_modules", "path_files"]); // folders of a dropped folder not to walk
 const LARGEST_SETTINGS = 1e6; // bytes: larger YAML files aren't looked at
 const DOCS = {
   settings: "../files/settings.html",
+  firms: "../files/firms.html",
+  households: "../files/households.html",
+  persons: "../files/households.html#persons",
   zones: "../files/zones.html",
-  zone_rules: "../files/zone-rules.html",
+  restrictions: "../files/settings.html#bans",
   skims: "../files/skims.html",
   outputs: "../files/outputs.html",
 };
 const NOTES = {
+  households: "Each household lives in a zone. Segments weigh households by their columns.",
+  persons: "The persons of the households. Gig workers are some of them.",
+  firms: "Each firm is in a zone, and has an industry and jobs.",
   skims: "The times and distances between zones, by period and vehicle class. They come from the code around the model, so this page doesn't have them.",
   outputs: "What a run writes. This page doesn't run the model.",
 };
@@ -33,7 +39,7 @@ const detail = element("explore-detail");
 
 let runtime; // the promise of Pyodide and the explore module
 let model; // what open_model returned of the model open
-let map; // the SVG of the model's steps
+let map; // the SVG of the model's lists and decisions
 let reopen; // opens another settings file of the same folder
 const saved = new Map(); // the example vehicle of each segment
 const closed = new Set(); // the warning boxes closed, by node
@@ -180,13 +186,13 @@ async function droppedFiles(entries) {
   return files;
 }
 
-// The list of segments --------------------------------------------------------------------------------------------------
+// The list of pages -----------------------------------------------------------------------------------------------------
 
 const here = () => (model.titles[location.hash.slice(1)] ? location.hash.slice(1) : "overview");
 const query = () => search.value.trim().toLowerCase();
 const warningsOf = (node) => model.warnings.filter((w) => w.node === node);
 const mentions = (text, words) => Boolean(words) && text.toLowerCase().includes(words);
-const columnsOf = (node) => (node === "zones" ? model.columns : []);
+const columnsOf = (node) => model.columns[node] ?? [];
 
 // How many rows of a node's tables mention what is searched
 function matches(node, words) {
@@ -235,20 +241,21 @@ function tableHtml(table, words) {
 
 function columnTable(node, words) {
   const rows = columnsOf(node).map((column) => {
-    const uses = column.uses.map(([segment, key]) => `<a href="#${segment}" data-search="${escape(column.name)}">${escape(model.titles[segment])}: <code>${escape(key)}</code></a>`);
-    return `<tr class="${mentions(column.name, words) ? "match" : ""}"><th>${escape(column.name)}</th><td>${format(column.total)}</td><td class="uses">${uses.join("") || "–"}</td></tr>`;
+    const uses = column.uses.map(([user, key]) => `<a href="#${user}" data-search="${escape(column.name)}">${escape(model.titles[user])}: <code>${escape(key)}</code></a>`);
+    return `<tr class="${mentions(column.name, words) ? "match" : ""}"><th>${escape(column.name)}</th><td>${format(column.value)}</td><td class="uses">${uses.join("") || "–"}</td></tr>`;
   });
   return rows.length
-    ? `<section><h4>Numeric columns, and what uses each</h4><div class="table-scroll"><table class="coefficients"><thead><tr><th>column</th><th>total</th><th class="uses">used by</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`
+    ? `<section><h4>Numeric columns, and what uses each</h4><div class="table-scroll"><table class="coefficients"><thead><tr><th>column</th><th>${node === "households" || node === "persons" ? "mean" : "total"}</th><th class="uses">used by</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`
     : "";
 }
 
 function drawTables(node) {
   const words = query();
   const tables = (model.tables[node] ?? []).map((table) => tableHtml(table, words)).join("");
-  const none = node === "zone_rules" && !tables ? '<p class="note">The settings name no zone rules, or none closes or charges a zone.</p>' : "";
+  const empty = { households: "The settings name no households.", restrictions: "The settings have no bans or charges, and no class has a range." };
+  const none = !tables && empty[node] ? `<p class="note">${empty[node]}</p>` : "";
   detail.querySelector("#explore-tables").innerHTML =
-    (model.segments[node] ? "<h3>Values</h3>" : "") + (NOTES[node] ? `<p class="note">${NOTES[node]}</p>` : "") + none + `<div class="tables">${tables}${columnTable(node, words)}</div>`;
+    (model.segments[node] || model.classes[node] ? "<h3>Values</h3>" : "") + (NOTES[node] ? `<p class="note">${NOTES[node]}</p>` : "") + none + `<div class="tables">${tables}${columnTable(node, words)}</div>`;
 }
 
 function show() {
@@ -257,16 +264,18 @@ function show() {
   const node = here();
   detail.oninput = detail.onclick = null;
   if (node === "overview") {
-    detail.innerHTML = `<h2>Overview</h2><p class="note">Click a segment or an input, here or in the list.</p><div class="explore-map">${map}</div>
+    detail.innerHTML = `<h2>Overview</h2><p class="note">The model starts from its lists. Each chain takes its decisions from left to right. Click any box, or a name in the list.</p><div class="explore-map">${map}</div>
       ${model.warnings.length ? warningList(model.warnings, node) : '<div class="alert alert-success">The checks found no warnings.</div>'}`;
     return;
   }
   const segment = model.segments[node];
-  const about = segment ? `../files/settings.html#${segment.tour}` : DOCS[node];
-  const kind = segment ? ` <small>${segment.tour} tours, class ${escape(segment.class)}</small>` : "";
-  detail.innerHTML = `<header class="step-head"><h2>${escape(model.titles[node])}${kind}</h2><a href="${about}" target="_blank">About this ${segment ? "section" : "file"}</a></header>
+  const isClass = node in model.classes;
+  const about = segment ? `../concepts/${segment.chain}.html` : isClass ? DOCS.settings : DOCS[node];
+  const kind = segment ? ` <small>segment of ${segment.chain}, class ${escape(segment.class)}</small>` : isClass ? " <small>vehicle class</small>" : "";
+  detail.innerHTML = `<header class="step-head"><h2>${escape(model.titles[node])}${kind}</h2><a href="${about}" target="_blank">About ${segment ? "this chain" : isClass ? "classes" : "this file"}</a></header>
     ${warningList(warningsOf(node), node)}<div id="explore-vehicle"></div><div id="explore-tables"></div>`;
   if (segment) drawVehicle(detail.querySelector("#explore-vehicle"), node, segment, saved);
+  if (model.classes[node]) drawClass(detail.querySelector("#explore-vehicle"), model.classes[node]);
   drawTables(node);
 }
 

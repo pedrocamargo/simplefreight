@@ -30,6 +30,6 @@ Sum the periods that the count covers. The [example](../examples/counts.ipynb) d
 | `error` | its standard error |
 | `from_counts` | how much of what is known of it comes from the counts, 0 to 1 |
 
-`report.attrs["counts"]` has the counts with the modelled volumes `before` and `after`. The rates of the model are changed:
-run it, assign again and fit once more, until the factors stay near 1. In these later fits, give `applied` the product of
-the factors so far ([why](../concepts/calibration.qmd#counts)).
+`pd.DataFrame(report.attrs["counts"])` has the counts with the modelled volumes `before` and `after`. The rates of the
+model are changed: run it, assign again and fit once more, until the factors stay near 1. In these later fits, give
+`applied` the product of the factors so far ([why](../concepts/calibration.qmd#counts)).

@@ -1,0 +1,186 @@
+---
+title: "Goods deliveries"
+description: "The deliveries that each firm and household gets today, who supplies them, and the trucks and tours that it takes."
+aliases: [planned-tours.html]
+---
+
+A shop needs its goods whoever brings them. So a delivery starts with who gets it, and then finds a supplier with a
+truck that may go there. The supplier joins its deliveries into tours, and sends out the trucks that they need.
+
+```{mermaid}
+flowchart LR
+  F[("Firms and<br/>households")] --> A["1. Deliveries that<br/>each gets today"] --> B["2. The supplier<br/>of each"]
+  V["The vehicles that<br/>each firm has, by<br/>type and fuel"] --> B
+  B --> C["3. The type<br/>of truck"] --> D["4. Join them<br/>into tours"] --> E["5. How many<br/>trucks go out"] --> G["6. Start hours,<br/>and a truck<br/>for each tour"] --> T["Tours"]
+  R[("Restrictions")] --> V & B & C & D & G
+```
+
+[The vehicles of a firm](firms.qmd#vehicles) are known before. The restrictions are the [bans and the range of electric
+vehicles](policies.qmd).
+
+The number of trucks that firms own doesn't set the traffic. It only limits who can do the work, and you can [let it
+grow](#too-few) when it is too small for all of it.
+
+## Today's deliveries {#deliveries}
+
+`receives` has the deliveries a day, on average:
+
+- at a **firm**, the value of its industry times its jobs to the power `jobs_power`, or other measures of its
+  [size](firms.qmd#size), such as floor area;
+- at a **household**, the sum of its columns times their values, for furniture and the like. [Parcels](parcels.qmd) are
+  a chain of their own.
+
+Each zone gets the deliveries that its firms and households should have together, rounded up or down. Each delivery is then
+drawn a firm or household of the zone, in proportion to those averages.
+
+The values count what the city's own firms bring. Deliveries by trucks from outside the city belong in the matrices of
+external trucks.
+
+## The supplier of each {#suppliers}
+
+Every firm with a vehicle that may make the delivery is an alternative. The utility of supplier $s$ in zone $i$, for a
+delivery to zone $j$, is
+
+$$
+U_s = \ln\left(w_s\,v_{sj}^{\,q}\,m_s\right) + \beta_t\,t_{ij} + \varepsilon_s
+$$
+
+| Term | Setting, in `suppliers` | Meaning |
+| --- | --- | --- |
+| $w_s$ | `firms`, `powers` | the weight of the supplier's industry, times [other columns](firms.qmd#variables) to their powers, such as the floor area of a warehouse |
+| $v_{sj}$, $q$ | `vehicles_power` | its vehicles that [may go to zone $j$](policies.qmd#bans), to a power: below 1, large fleets make fewer deliveries for each truck |
+| $m_s$ | | how long its [rounds](#rounds) are, over the mean |
+| $\beta_t$, $t_{ij}$ | `time` | the free-flow minutes from the supplier; below 0 |
+| $\varepsilon_s$ | | a [random term](keyed-draws.qmd) of the delivery |
+
+Firms too far for a tour of one stop within `max_hours`, or beyond the range of their only vehicles that may go there,
+are left out.
+
+The suppliers of a zone then share out what came to them, so that the customers of each are near each other, as a
+supplier serves an area on the same day. In an order of chance, each takes as many deliveries as it drew, those nearest to
+its first one. A firm with fewer than 10 has some of the nearest 10. In our test this cut the km by a fifth.
+
+### Rounds of each firm {#rounds}
+
+Some firms send a truck out for one delivery, and others for thirty. If all had the same rounds, their trips would be too
+much alike: too many short ones between stops, and too many long ones to the first. So `max_stops` may give the share of
+the firms with each number of stops, instead of one number for all:
+
+```yaml
+max_stops: {1: 0.2, 3: 0.3, 6: 0.3, 12: 0.2}  # made up
+stop_hours: 5
+```
+
+Each firm draws its number once, and firms with long rounds supply more. `stop_hours`, optional, is the longest that a
+round spends at its stops: those of longer rounds take less time each.
+
+### How many firms share the deliveries {#share}
+
+The day's deliveries are shared among all firms with a vehicle for them. So the number of those firms sets how many stops
+a tour can have. With twice as many in a test on Chicago, small trucks made 5.5 stops a tour instead of 7.7, and trips a
+fifth longer. No `max_stops` brings back stops that a firm doesn't have.
+
+Check how many firms have a truck of each class, in the table `vehicles` of the results, against a survey or a register.
+`even` of the [class](firms.qmd#vehicles) changes it, and leaves the number of trucks as it is: lower, fewer firms have more
+trucks each.
+
+## The type of truck {#type}
+
+`vehicles` lists the classes that a segment uses, in order of preference. A supplier takes the first one that it has and
+that may stop at the customer. With `vehicles: [rigid, lcv]`, a firm with both sends vans only where rigid trucks are
+banned. `max_stops` can then differ by class: `{rigid: 12, lcv: 5}`.
+
+## The tours {#savings}
+
+A supplier joins the deliveries of each class of vehicle into tours, with the truck tour model of @camargo2025. It brings
+the savings heuristic of vehicle routing [@clarke1964] to planning models: every origin is the depot of a routing problem
+of its own, solved in parallel with the others, and its savings are sorted only once.
+
+At first, every delivery is a tour of its own: out and back. Joining two tours end to start saves the way back from one
+and the way out to the other, less the way between them:
+
+$$
+s_{ij} = t_{i0} + t_{0j} - t_{ij}
+$$
+
+The model lists the joins that save time, sorts them, and makes them from the largest saving down. It skips a join that
+would take the tour over `max_stops` or `max_hours`, driving and stops included. As a tour only grows, a join that a
+limit turns down is never possible later, so one pass over the list is enough. In the paper, such tours of 4 to 15 stops
+cost on average less than 1% more than those of a travelling salesman solver.
+
+There, a tour shares out the truckloads that go from a zone to others. Here it has whole deliveries, and belongs to a firm:
+
+- A zone with more stops than fit in a tour gets full tours of its own first, and only the rest are joined to others.
+- Tours are joined to each other too. The paper only adds stops to the ends of a tour, which saves time.
+- Tours with a stop that [only electric vehicles](policies.qmd#fuel) may make are also kept within their range.
+- Each stop is tried with its 50 nearest others of the same firm or depot. With 1,500 stops, the total km came within
+  0.01% of trying them all, eight times faster.
+
+## The trucks that go out {#trucks}
+
+Not every truck goes out on a weekday. A firm sends out as many as its tours of the day need: their number over
+`tours_a_day` of the class, rounded up or down. With 1.5, a firm with 4 trucks and 5 tours sends 3 or 4. At least one
+goes out, and more do if the day of these would be too long. The rest stay.
+
+Trucks that a [service segment](services.qmd#goes-out) takes out are not free for deliveries. Several goods segments of
+a class share the others.
+
+## Start hours, and a truck for each tour {#vehicles}
+
+Each tour draws a start hour from `start_hours`, among those in which every zone is open to the class when the vehicle
+sets out for it. A tour with no such hour is split in two, and the halves try again. That is how a delivery window or a
+[truck ban](policies.qmd#periods) makes more tours. Where a zone is closed in all the `start_hours`, the tour leaves in the
+nearest hour that works.
+
+The tours of all segments of the class then get a truck: first those that only electric ones may make, and then the
+first to start first. Each goes to the truck that can start it first, of those that may make it. **A truck makes one tour
+at a time.** If all are out, the tour waits until one is back, and then until its zones are open. The whole day of a truck
+is at most the `max_hours` of its class.
+
+**A supplier without time for a delivery passes it on**, and it finds another supplier among those that have time left.
+
+## When trucks are too few {#too-few}
+
+There can be more deliveries than all trucks have time for. `max_growth` of the [class](../files/settings.qmd#classes)
+says what happens then:
+
+- **1, the default: the fleet stays as it is.** What nobody has time for is not done. It is in
+  [`model.undone`](../files/outputs.qmd#undone), with the reason `vehicles`.
+- **Above 1: the whole fleet of the class grows**, as much as the deliveries need, and at most to so many times its size.
+  The firms that have trucks get more, in proportion to those that they have. The model plans the day of goods again with
+  the larger fleet, until all is done or the limit is reached.
+
+```yaml
+classes:
+  rigid:
+    max_growth: 1.5  # up to half as many again
+```
+
+Either way, a run warns of it:
+
+```text
+firms have too few rigid for their deliveries: the fleet is now 1.21 times as large, with 118 more
+3774 deliveries find no vehicle with time left; a larger max_growth of rigid lets the fleets grow
+```
+
+The trucks that came with it have `added` in [`model.vehicles`](../files/outputs.qmd#vehicles). The others stay as they
+were, those of the list of firms included, and so do the services and their vehicles.
+
+A fleet that has to grow a lot is a sign that the inputs disagree: too few trucks, too many deliveries, or too little time
+in a day. Correct the wrong one if you know which it is.
+
+Deliveries for which no supplier is near enough for a tour within `max_hours` are not done either, with the reason `far`.
+More trucks wouldn't bring them, so the fleet doesn't grow for them.
+
+## Free-flow and congested times
+
+Tours are planned on free-flow times and driven on those of each period. The plan then stays the same between the
+iterations of a feedback loop, but congestion can take a tour over `max_hours`. If your vehicles have a firm limit, set it a
+little lower.
+
+## Small changes {#small-changes}
+
+A delivery belongs to its customer, and keeps its draws in every scenario. But the tours of a supplier depend on all its
+deliveries, and on those of the other suppliers of its zone, with which it shares them out. One more or less can rearrange
+their tours. Their total km barely changes. Compare totals and matrices between scenarios, not single planned tours
+([keyed draws](keyed-draws.qmd#scenarios) has figures).

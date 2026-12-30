@@ -1,4 +1,6 @@
-"""Synthetic firms: the workplaces of a region by zone, industry and jobs, from a business register or from a few totals
+"""Synthetic firms, the workplaces of a region by zone, industry and jobs, from a business register or a few totals;
+other variables of theirs, such as floor area; and the depots of parcel carriers, which follow their parcels instead of
+jobs
 
 The sizes of a zone's firms are the nearest, in relative entropy, to those of its area that give the zone its firms and
 its jobs: the principle of the synthetic populations without a sample. Within a size band, firms follow the lognormal
@@ -7,19 +9,25 @@ distribution that fits the bands, which describes establishments well (Kondo, Le
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
 from statistics import NormalDist
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 
 import simplefreight._engine as _engine
 from simplefreight._settings import segment_key
+from simplefreight._skims import read_skim
 
-__all__ = ["synthesise_firms"]
+if TYPE_CHECKING:
+    from aequilibrae.matrix import AequilibraeMatrix
+
+__all__ = ["synthesise_depots", "synthesise_firms", "synthesise_variable"]
 
 # The sizes that firms are drawn with, 7% apart from 30 jobs; the firms of a zone are then scaled to its jobs
 SIZES = np.unique(np.concatenate([np.arange(1, 31), np.geomspace(30, 30_000, 101).round()]))
-STEP = 100  # of the keyed draws, apart from those of the tours
+STEP, SPREAD = 100, 101  # of the keyed draws, apart from those of the tours
 # The firms of a zone count from zone_id * ZONE_IDS + 1, so their ids don't depend on the other zones
 ZONE_IDS = 10**7
 MAX_ZONE_ID = (2**63 - 1) // ZONE_IDS - 1
@@ -59,13 +67,14 @@ def synthesise_firms(
         Firms by size, counts or shares, with a column per size band, named by its fewest jobs, from 1; the last band
         has no upper limit. The index is the industry, or (`area_id`, industry). A Series indexed by band is for all
         industries. An area or industry without firms takes the sizes of all. Only the shares are used, so those of
-        a similar region do. May be missing only if `known` has all the firms.
+        a similar region do. May be missing if `known` has a column `size`, whose bands are then counted, or all firms.
     firms : DataFrame or Series, optional
         Firms by industry, in the forms of `jobs`, and empty where they aren't known. Without them, there are as many
         as the jobs make at the mean size of `sizes`.
     known : DataFrame, optional
         Real firms, all or some of them, such as the largest: `zone_id`, `industry` and `jobs`, or `size`, the fewest
-        jobs of its band, where the jobs aren't known. `jobs` and `firms` include them.
+        jobs of its band, where the jobs aren't known. `jobs` and `firms` include them. They keep their other columns,
+        such as a floor area, which are empty for the synthetic ones.
     areas : Series, optional
         The area of each zone, indexed by zone id, for the tables by `area_id`.
     attraction : DataFrame or Series, optional
@@ -78,7 +87,7 @@ def synthesise_firms(
     Returns
     -------
     DataFrame
-        `firm_id`, `zone_id`, `industry` and `jobs`, by zone.
+        `firm_id`, `zone_id`, `industry` and `jobs`, by zone, and the other columns of `known`.
     """
     if known is not None and sizes is None and "size" in known:
         sizes = known.groupby(["industry", "size"]).size().unstack(fill_value=0)
@@ -102,8 +111,156 @@ def synthesise_firms(
     result = pd.concat(parts, ignore_index=True).sort_values("zone_id", kind="stable", ignore_index=True)
     if len(result) and not 0 <= result["zone_id"].iloc[0] <= result["zone_id"].iloc[-1] <= MAX_ZONE_ID:
         raise ValueError(f"zone ids go from 0 to {MAX_ZONE_ID:,}")
-    number = result.groupby("zone_id").cumcount() + 1
+    number, first = result.groupby("zone_id").cumcount() + 1, ["zone_id", "industry", "jobs"]
+    result = result[[*first, *result.columns.difference(first, sort=False)]]
     result.insert(0, "firm_id", result["zone_id"].astype(np.int64) * ZONE_IDS + number)
+    return result
+
+
+def synthesise_variable(
+    firms: pd.DataFrame,
+    name: str,
+    *,
+    per_job: pd.Series | Mapping[str, float] | float | None = None,
+    totals: Table | None = None,
+    power: float = 1.0,
+    spread: float = 0.0,
+    seed: int = 0,
+) -> pd.DataFrame:
+    """The firms with another variable that grows with their size, such as floor area, from what is known of it
+
+    A firm gets a value in proportion to `per_job` of its industry times its jobs to `power`. Those of each zone, or
+    larger area, are then scaled to its total. Firms with a value in the column `name` keep it, and it counts in the
+    totals and means.
+
+    Parameters
+    ----------
+    firms : DataFrame
+        The list of firms, with `firm_id`, `industry`, `jobs` and, if some are known, the column `name`.
+    name : str
+        The column to make or complete.
+    per_job : Series, mapping or float, optional
+        The value for each job, by industry, on average over all its firms, such as m² per worker. Without it, only the
+        jobs share the totals.
+    totals : DataFrame or Series, optional
+        The sum over all the firms of each zone or area. The name of its index is a column of `firms`, such as
+        `zone_id`. A DataFrame has a column per industry. Where empty or missing, `per_job` decides.
+    power : float
+        Of the jobs. Below 1, larger firms have less of it for each job.
+    spread : float
+        How much firms of the same industry and jobs differ: the standard deviation of the logarithm. 0 for not at all.
+    seed : int
+        Seed of the draws of `spread`, which are keyed by the variable and the firm.
+
+    Returns
+    -------
+    DataFrame
+        A copy of `firms` with the column.
+    """
+    jobs, industry = firms["jobs"].to_numpy(np.float64), firms["industry"]
+    value = jobs**power
+    if spread:
+        ids, key = firms["firm_id"].to_numpy(np.int64), segment_key(name)
+        first, second = (
+            _engine.uniforms(_engine.chooser_keys(seed, SPREAD, key, ids, np.full(len(ids), i))) for i in (0, 1)
+        )
+        value = value * np.exp(spread * np.sqrt(-2 * np.log(1 - first)) * np.cos(2 * np.pi * second))
+    known = firms[name].to_numpy(np.float64) if name in firms else np.full(len(firms), np.nan)
+    free = np.isnan(known)
+
+    def sums(values: np.ndarray, group: np.ndarray) -> np.ndarray:
+        """Of each firm, the sum over its group"""
+        return np.bincount(group, values)[group]
+
+    if per_job is not None:
+        mean = per_job if isinstance(per_job, (int, float)) else industry.map(per_job).to_numpy(np.float64)
+        if np.isnan(mean).any():
+            raise ValueError(f"per_job: industry {industry[np.isnan(mean)].iloc[0]} is missing")
+        of = pd.factorize(industry)[0]
+        value = value * mean * sums(jobs, of) / np.maximum(sums(value, of), 1e-300)
+    if totals is not None:
+        by, keys = totals.index.name, [totals.index.name]
+        if by not in firms:
+            raise ValueError(f"totals: the name of the index, {by}, is no column of the firms")
+        if isinstance(totals, pd.DataFrame):
+            totals, keys = totals.rename_axis(columns="industry").stack(), [by, "industry"]
+        group = firms.groupby(keys, sort=False).ngroup().to_numpy()
+        total = firms[keys].merge(totals.rename("total"), left_on=keys, right_index=True, how="left")["total"]
+        total = total.to_numpy(np.float64)
+        left = np.maximum(total - sums(np.where(free, 0.0, known), group), 0)
+        scaled = value * left / np.maximum(sums(np.where(free, value, 0.0), group), 1e-300)
+        value = np.where(np.isnan(total), value if per_job is not None else np.nan, scaled)
+    elif per_job is None:
+        raise ValueError("synthesise_variable needs per_job, totals or both")
+    value = np.where(free, value, known)
+    if np.isnan(value).any():
+        raise ValueError(f"totals: missing for {by} {firms[by][np.isnan(value)].iloc[0]}, and there is no per_job")
+    return firms.assign(**{name: value})
+
+
+def synthesise_depots(
+    parcels: Table,
+    skim: AequilibraeMatrix,
+    *,
+    number: Mapping[str, int] | pd.Series | None = None,
+    known: pd.DataFrame | None = None,
+    sites: Collection[int] | None = None,
+) -> pd.DataFrame:
+    """The depots of parcel carriers and the zones that each serves, from a list of depots or from their number
+
+    The depots of a carrier that aren't known go where the sum over the zones of parcels times the square root of the
+    minutes from the nearest depot is least. The nearest depot serves each zone. Nothing is drawn, so there is no seed.
+
+    Parameters
+    ----------
+    parcels : DataFrame or Series
+        The parcels of each zone, or anything in proportion to them, by zone id. A DataFrame has a column per carrier,
+        and a Series is for all carriers.
+    skim : AequilibraeMatrix
+        With the core `time`, in minutes, as for `Skims.set_free_flow`.
+    number : mapping or Series, optional
+        The number of depots of each carrier, with those in `known`. Without it, there are only these.
+    known : DataFrame, optional
+        Real depots, all or some of them: `carrier` and `zone_id`.
+    sites : collection of int, optional
+        The ids of the zones that the other depots may be in, such as those with most industrial jobs. All by default.
+
+    Returns
+    -------
+    DataFrame
+        By zone id, a column per carrier with the id of the zone of the depot that serves it, for the `carriers` of a
+        segment of parcels. It is 0 in zones without parcels that no depot has a path to.
+    """
+    parcels = parcels.sort_index()
+    zones = parcels.index.to_numpy(np.int64)
+    time = read_skim(skim, "time", zones, 0.5)  # the ratio within zones that the settings have by default
+
+    def positions(ids: Collection[int], name: str) -> np.ndarray:
+        found = parcels.index.get_indexer(np.unique(np.asarray(ids)))
+        if (found < 0).any():
+            raise ValueError(f"{name}: some zone_id isn't in parcels")
+        return found.astype(np.int32)
+
+    places = np.arange(len(zones), dtype=np.int32) if sites is None else positions(sites, "sites")
+    real = {} if known is None else {name: rows["zone_id"] for name, rows in known.groupby("carrier")}
+    wanted = {} if number is None else dict(number.items())
+    result = pd.DataFrame(index=pd.Index(zones, name="zone_id"))
+    for carrier in parcels.columns if isinstance(parcels, pd.DataFrame) else dict.fromkeys([*wanted, *real]):
+        weight = (parcels[carrier] if isinstance(parcels, pd.DataFrame) else parcels).to_numpy(np.float64)
+        if not (weight >= 0).all():
+            raise ValueError(f"parcels: negative or missing values of {carrier}")
+        mine = real.get(carrier, [])
+        depots, more = positions(mine, "known"), wanted.get(carrier, len(mine)) - len(mine)
+        if len(depots) + more < 1 or not 0 <= more <= len(np.setdiff1d(places, depots)):
+            raise ValueError(
+                f"number: {carrier} needs a depot, all of its known ones and a site for each of the others"
+            )
+        depots = np.sort(_engine.locate(time, weight, places, depots, more))
+        minutes = time[depots]
+        lost = np.isinf(minutes.min(axis=0))
+        if (lost & (weight > 0)).any():
+            raise ValueError(f"no depot of {carrier} has a path to zone {zones[lost & (weight > 0)][0]}")
+        result[carrier] = np.where(lost, 0, zones[depots[minutes.argmin(axis=0)]])
     return result
 
 
@@ -205,7 +362,7 @@ def _zones(tables: dict[str, Table | None], areas, attraction, known) -> np.ndar
 
 def _real(known: pd.DataFrame, prior: _Sizes | None, seed: int) -> pd.DataFrame:
     """The known firms, with jobs for those of which only the band is known"""
-    real = known[["zone_id", "industry"]].reset_index(drop=True)
+    real = known.drop(columns=["firm_id", "jobs", "size"], errors="ignore").reset_index(drop=True)
     size = known["jobs"].to_numpy(float, copy=True) if "jobs" in known else np.full(len(known), np.nan)
     if (missing := np.isnan(size)).any():
         if prior is None or "size" not in known:

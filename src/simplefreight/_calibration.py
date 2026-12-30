@@ -2,26 +2,32 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 import math
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 
-from simplefreight._settings import RATE, Settings, read_table
+from simplefreight._generation import MEASURES as OF_FIRMS
+from simplefreight._generation import RateFit, fleet
+from simplefreight._settings import Settings, most_stops, read_table
 
 if TYPE_CHECKING:
     from simplefreight._model import FreightModel
     from simplefreight._simulation import Day
 
-MEASURES = ("vehicle_days", "km", "stops_per_tour", "trip_km", "km_share")
+MEASURES = ("vehicles", "vehicle_days", "stops", "km", "stops_per_tour", "trip_km", "km_share", "stops_share")
+COLUMNS = ["measure", "group", "industry", "period", "stops", "target"]
 MAX_STEP = 2.0  # largest change of a constant, or of the log of a rate or coefficient, in one iteration
 FIRST_HOURS = 0.003  # weight of the start hours of the settings against 1 of the targets of km_share
 # Stops that hold the weight of a zone to 1, as those of a run are mostly chance where they are few. 10 to 15 came
 # closest to the zone totals on other simulated days in Chicago, with 30 to 60 stops a zone
 FIRST_STOPS = 15
+CHOICE = {"services": "customers", "goods": "suppliers", "gig": "workers"}  # with the coefficient of time of a chain
 
 logger = logging.getLogger(__name__)
 
@@ -35,18 +41,27 @@ def calibrate(
 ) -> pd.DataFrame:
     """`FreightModel.calibrate`"""
     if targets is None:
-        targets = pd.DataFrame(columns=["measure", "group", "period", "target"])
+        targets = pd.DataFrame(columns=["measure", "group", "target"])
     table = targets if isinstance(targets, pd.DataFrame) else read_table(Path(targets), "targets")
-    if "period" not in table:
-        table = table.assign(period=None)
-    table = table[["measure", "group", "period", "target"]].reset_index(drop=True)
     settings, periods = model.settings, [period.name for period in model.periods]
-    levers = _levers(table, settings, periods)
+    sizes = [name for name in table if name not in COLUMNS and name in model._inputs.firms.table]
+    named = [name for name in COLUMNS if name != "industry" or name in table]
+    named[named.index("period") : named.index("period")] = sizes
+    table = table.assign(**{name: None for name in ("industry", "period") if name not in table})
+    table = table.assign(stops=table.get("stops", np.nan)).reset_index(drop=True)
+    table["industry"] = table["industry"].astype(object).where(table["industry"].notna(), None)
+    fits = _rate_fits(table, model, sizes)
+    fitted = np.isin(np.arange(len(table)), [i for rows, _ in fits for i in rows])
+    levers, held = _levers(table, settings, periods, fits)
+    given = dict.fromkeys(table.loc[table["measure"] == "vehicles", "group"])  # classes
     goal = table["target"].to_numpy(np.float64)
-    shares = (table["measure"] == "km_share").to_numpy()
-    profiles = [rows.index[rows["period"].map(periods.index).argsort()] for _, rows in table[shares].groupby("group")]
+    of_km, of_stops = ((table["measure"] == name).to_numpy() for name in ("km_share", "stops_share"))
+    shares = of_km | of_stops | fitted
+    bands = [rows.index[rows["stops"].argsort()] for _, rows in table[of_stops].groupby("group")]
+    profiles = [rows.index[rows["period"].map(periods.index).argsort()] for _, rows in table[of_km].groupby("group")]
     first_hours = {name: dict(section["start_hours"]) for name, section in settings.segments.items()}
-    history = []
+    history, largest_of, kept = [], [], None
+    part, off = np.ones(len(fits)), np.full(len(fits), np.inf)  # of the change that each fit finds, and its error
     # Of the steps: a step that overshot its target is halved. Without it, planned tours swing around a target of
     # vehicle-days, as the last stop that fills the tours of a depot calls for one more
     size, side = np.ones(len(table)), np.zeros(len(table))
@@ -55,54 +70,113 @@ def calibrate(
         value, error, hours = np.empty(len(table)), np.empty(len(table)), {}
         value[~shares] = _measure(model, table[~shares])
         error[~shares] = np.abs(value[~shares] / goal[~shares] - 1)
+        for i, (rows, fit) in enumerate(fits):
+            value[rows] = fit.values(model._last())
+            error[rows] = np.abs(value[rows] / fit.solve(value[rows]) - 1)
+            before, off[i] = off[i], error[rows].max()
+            part[i] = part[i] / 2 if off[i] > before else part[i]
         for rows in profiles:
-            of_segments = {name: first_hours[name] for name in levers[rows[0]][1]}
-            value[rows], best, new = _fit_hours(model._last(), settings, of_segments, goal[rows])
+            of_segments = {name: first_hours[name] for _, name in levers[rows[0]]}
+            value[rows], best, new = _fit_hours(
+                model._last(), settings, table["group"][rows[0]], of_segments, goal[rows]
+            )
             error[rows] = np.abs(value[rows] - best)
             hours |= new
+        for rows in bands:
+            value[rows] = _stops_shares(model._last(), settings, table["group"][rows[0]], table["stops"][rows])
+            error[rows] = np.abs(value[rows] - goal[rows])
         history.append(value)
         moved, weights = _weigh_zones(model) if zone_stops else (0.0, {})
         largest = max([*error, moved])
         logger.info("calibration iteration %d: largest error %.4f", len(history) - 1, largest)
+        largest_of.append(largest)
+        if bands and largest == min(largest_of):
+            zones = model._inputs.zones.table
+            kept = (
+                copy.deepcopy((settings.classes, settings.segments)),
+                value,
+                zones.filter(regex="^stop_weight_").copy(),
+            )
         if largest <= tolerance:
             break
         if len(history) > max_iterations:
-            logger.warning("calibration stopped with an error of %.4f, above the tolerance", largest)
+            logger.warning("calibration stopped with an error of %.4f, above the tolerance", min(largest_of))
+            if kept is not None and largest > min(largest_of):
+                # Rounds too long for a day come back as shorter ones, and more of them would only add to these
+                (classes, segments), value, zone_weights = kept
+                settings.classes.update(classes)
+                settings.segments.update(segments)
+                model._inputs.zones.table[zone_weights.columns] = zone_weights
+                model.run()
             break
         for name, weight in weights.items():
             column = f"stop_weight_{name}"
-            model._zones.table[column] = weight
-            settings.segments[name]["next_stop"]["weight"] = column
+            model._inputs.zones.table[column] = weight
+            settings.segments[name]["customers"]["weight"] = column
+        fleets = {name: _by_industry(model, name) for name in given}
         before, side = side, np.sign(value - goal)
         size = np.where(side * before < 0, size / 2, np.minimum(1.5 * size, 2.0))
         for i in np.flatnonzero(~shares):
-            lever, segments = levers[i]
-            sections = [settings.segments[name] for name in segments]
-            _move(lever, sections, float(goal[i]), float(value[i]), float(size[i]))
+            for lever, name in levers[i]:
+                _move(lever, settings, name, float(goal[i]), float(value[i]), float(size[i]))
+        for i, (_, fit) in enumerate(fits):
+            fit.move(part[i])
+        for name, had in fleets.items():  # those that go out are held to targets of their own
+            have = _by_industry(model, name)
+            for section in (settings.segments[of] for of in held if settings.segments[of].get("class") == name):
+                for industry in section["goes_out"]:
+                    if have[industry] > 0:
+                        section["goes_out"][industry] *= had[industry] / have[industry]
+        _make_room(settings, set(given), [fit for _, fit in fits])
+        for rows in bands:
+            pull = np.clip(goal[rows] / np.maximum(value[rows], 1e-3), 1 / 3, 3) ** np.minimum(size[rows], 1.0)
+            for most in _rounds(settings, table["group"][rows[0]]):
+                for stops in most:
+                    most[stops] *= float(pull[_band(table["stops"][rows], stops)])
         for name, new in hours.items():
             settings.segments[name]["start_hours"].update(new)
-    if (missed := np.abs(value - goal)[shares].max(initial=0)) > tolerance:
-        logger.warning("start hours bring the shares of the km only to within %.3f of their targets", missed)
-    report = table.assign(initial=history[0], final=history[-1])
-    report.attrs["history"] = pd.DataFrame(np.column_stack(history)).rename_axis(columns="iteration")
+    missed = np.abs(value - goal)
+    if missed[of_km].max(initial=0) > tolerance:
+        logger.warning(
+            "start hours bring the shares of the km only to within %.3f of their targets", missed[of_km].max()
+        )
+    if missed[of_stops].max(initial=0) > tolerance:
+        logger.warning("max_stops brings the shares of the tours only to within %.3f", missed[of_stops].max())
+    missed = np.abs(value - goal)[fitted] / goal[fitted]
+    if missed.max(initial=0) > tolerance:
+        logger.warning("rates and powers bring the targets by industry and size only to within %.1f%%",
+                       100 * missed.max())  # fmt: skip
+    report = table[named].assign(initial=history[0], final=value)
+    # Lists, as pandas compares the attrs of tables that it joins, and can't compare tables in them
+    report.attrs["history"] = pd.DataFrame(np.column_stack(history)).to_dict("list")
     if zone_stops:
-        report.attrs["zones"] = model._zones.table.filter(regex="^stop_weight_")
+        weights = model._inputs.zones.table.filter(regex="^stop_weight_")
+        report.attrs["zones"] = weights.rename_axis("zone_id").reset_index().to_dict("list")
     return report
 
 
+def _by_industry(model: FreightModel, name: str) -> dict[str, float]:
+    """The vehicles that the settings give the firms of a class, by industry"""
+    firms = model._inputs.firms
+    vehicles = np.bincount(firms.industry, sum(fleet(model.settings, firms, name)), len(firms.industries))
+    return dict(zip(firms.industries, vehicles.tolist(), strict=True))
+
+
 def _weigh_zones(model: FreightModel) -> tuple[float, dict[str, np.ndarray]]:
-    """The weights of the zones, by segment, that would give each its part of the stops of the last run, as the sizes of
-    `next_stop` have them, and the largest share of the stops of a segment that they would move"""
-    day, zones = model._last(), model._zones
+    """The weights of the zones, by segment, that would give each its part of the stops of the last run, that which its
+    customers have of the weight of all, and the largest share of the stops of a segment that they would move"""
+    day, inputs = model._last(), model._inputs
+    n = len(inputs.zones)
     stop = np.diff(day.tour, append=-1) == 0  # all the trips but the last of each tour
     segment, zone = day.segment[day.tour[stop]], day.destination[stop]
     moved, weights = 0.0, {}
     for s, (name, section) in enumerate(model.settings.segments.items()):
-        shut = model._rules.closed[model.settings.classes.index(section["class"])].all(axis=0)
-        size = np.where(shut, 0.0, zones.size(section["next_stop"]["size"]))
-        now = zones.stop_size(section["next_stop"])
-        made = np.bincount(zone[segment == s], minlength=len(zones))
-        goal, before = size * made.sum() / size.sum(), np.divide(now, size, out=np.ones(len(zones)), where=size > 0)
+        if section["chain"] != "services":  # deliveries and parcels are where their customers are
+            continue
+        _, shut = inputs.rules.all_day[list(model.settings.classes).index(section["class"])]
+        size = np.where(shut, 0.0, inputs.customers(name, section))
+        made = np.bincount(zone[segment == s], minlength=n)
+        goal, before = size * made.sum() / size.sum(), np.ones(n) * inputs.zone_weight(section)
         weight = (FIRST_STOPS + before * goal) / (FIRST_STOPS + made)
         weight *= size.sum() / (weight * size).sum()
         moved = max(moved, (np.abs(weight - before) * goal).sum() / 2 / max(made.sum(), 1))
@@ -110,43 +184,149 @@ def _weigh_zones(model: FreightModel) -> tuple[float, dict[str, np.ndarray]]:
     return moved, weights
 
 
-def _levers(table: pd.DataFrame, settings: Settings, periods: list[str]) -> list[tuple[str, list[str]]]:
-    """What each target moves, `rate`, `go_on`, `time` or `hours`, and in which segments"""
+def _band(first: pd.Series, stops: np.ndarray | int) -> np.ndarray:
+    """The position of the band of a number of stops, from the first number of each band"""
+    return np.searchsorted(first.to_numpy(), stops, side="right") - 1
 
-    def segments_of(group: str) -> list[str]:
-        return [name for name, section in settings.segments.items() if group in (name, section["class"])]
 
+def _of_group(day: Day, settings: Settings, group: str) -> np.ndarray:
+    """Whether each tour is of a segment or a class"""
+    if group in settings.segments:
+        return day.segment == list(settings.segments).index(group)
+    return day.vehicle_class[day.vehicle] == list(settings.classes).index(group)
+
+
+def _stops_shares(day: Day, settings: Settings, group: str, first: pd.Series) -> np.ndarray:
+    """Of the tours of a segment or class, the share with the stops of each band"""
+    stops = day.stops[_of_group(day, settings, group) & (day.stops > 0)]
+    if not len(stops):
+        raise ValueError(f"targets: stops_share of {group}: the model gives no tours")
+    return np.bincount(_band(first, stops), minlength=len(first)) / len(stops)
+
+
+def _segments_of(settings: Settings, group: str) -> list[str]:
+    return [name for name in settings.segments if group in (name, *settings.classes_of(name))]
+
+
+def _rounds(settings: Settings, group: str) -> list[dict[int, float]]:
+    """The shares by stops, `max_stops`, of the tours of a segment or class"""
+    found = {}
+    for name in _segments_of(settings, group):
+        section = settings.segments[name]
+        for of_class in settings.classes_of(name) if group == name else [group]:
+            most = most_stops(section, of_class) if section["chain"] == "goods" else None
+            if not isinstance(most, dict):
+                raise ValueError(f"targets: stops_share of {group}: segments.{name}.max_stops must be shares by stops")
+            found[id(most)] = most
+    return list(found.values())
+
+
+def _rate_fits(table: pd.DataFrame, model: FreightModel, sizes: list[str]) -> list[tuple[np.ndarray, RateFit]]:
+    """The rows of targets by industry or size, with those of the whole of the same class or segment, and their fits"""
+    settings, scope = model.settings, []
+    for measure, group in zip(table["measure"], table["group"], strict=True):
+        section = settings.segments.get(group, {})
+        scope.append((measure, section.get("class", group) if measure == "vehicle_days" else group))
+    detailed = table["industry"].notna() | table[sizes].notna().any(axis=1)
+    fits = []
+    for key in dict.fromkeys(of for of, one in zip(scope, detailed, strict=True) if one):
+        rows = np.flatnonzero([of == key for of in scope])
+        measure, group = key[0], table["group"][rows[0]]
+        where = f"targets: {measure} of {group}"
+        if measure not in OF_FIRMS:
+            raise ValueError(f"{where}: only {', '.join(OF_FIRMS)} may be by industry or size")
+        if not _segments_of(settings, group) or (measure == "vehicles" and "vehicles" not in settings.classes[group]):
+            raise ValueError(f"{where}: expected a segment or a class of the settings, with rates by industry")
+        if not (table["target"][rows] > 0).all():
+            raise ValueError(f"{where}: expected targets above 0")
+        fits.append((rows, RateFit(settings, model._inputs, table.loc[rows], sizes)))
+    return fits
+
+
+def _levers(
+    table: pd.DataFrame, settings: Settings, periods: list[str], fits: list[tuple[np.ndarray, RateFit]]
+) -> tuple[list[list[tuple[str, str]]], list[str]]:
+    """What each target moves: `fleet` or `trucks` of a class, or `rate`, `go_on`, `time`, `hours` or `stops` of a
+    segment; nothing for those of `fits`, which move rates by industry. And the segments of services whose rates have a
+    target"""
     levers, taken = [], {}
-    counted = {name for group in table.loc[table["measure"] == "vehicle_days", "group"] for name in segments_of(group)}
-    for measure, group, _, target in table.itertuples(index=False):
+    for rows, fit in fits:
+        lever = "fleet" if fit.measure == "vehicles" else "rate"
+        taken |= {(name, lever): f"targets: {fit.measure} of {table['group'][rows[0]]}" for name in fit.names}
+    fitted = {i for rows, _ in fits for i in rows}
+    of_rates = table[table["measure"].isin(["vehicle_days", "stops"])]
+    counted = {
+        name
+        for measure, group in zip(of_rates["measure"], of_rates["group"], strict=True)
+        for name in _segments_of(settings, group)
+        if settings.segments[name]["chain"] == ("services" if measure == "vehicle_days" else "goods")
+    }
+    for i, (measure, group, target) in enumerate(zip(table["measure"], table["group"], table["target"], strict=True)):
+        if i in fitted:
+            levers.append([])
+            continue
         where = f"targets: {measure} of {group}"
         if measure not in MEASURES:
             raise ValueError(f"{where}: unknown measure; expected one of {', '.join(MEASURES)}")
-        segments = segments_of(group)
+        segments = _segments_of(settings, group)
         if not segments:
             raise ValueError(f"{where}: expected a segment or a class of the settings")
-        if not (target > (measure == "stops_per_tour") or (measure == "km_share" and target == 0)):
+        if measure == "vehicles":
+            if "vehicles" not in settings.classes.get(group, {}):
+                raise ValueError(f"{where}: expected a class whose vehicles the settings give")
+            taken[group, "fleet"] = where
+            levers.append([("fleet", group)])
+            continue
+        if not (target > (measure == "stops_per_tour") or (measure.endswith("_share") and target == 0)):
             raise ValueError(f"{where}: {target} is too low")
-        lever = {"vehicle_days": "rate", "stops_per_tour": "go_on", "trip_km": "time", "km_share": "hours"}.get(measure)
-        if measure == "km":  # with the number of vehicles given, their legs make up the km
-            lever = "time" if counted.intersection(segments) else "rate"
+        lever = {"stops_per_tour": "go_on", "trip_km": "time", "km_share": "hours", "stops_share": "stops"}.get(measure)
+        moves = []
         for name in segments:
             section = settings.segments[name]
+            if measure == "vehicle_days" and section["chain"] == "goods":
+                moves += [("trucks", of) for of in ([group] if group != name else settings.classes_of(name))]
+            elif measure == "stops" and section["chain"] == "services":
+                raise ValueError(f"{where}: {name} makes stops as it goes on; give vehicle_days and stops_per_tour")
+            elif measure == "km" and name in counted:
+                moves.append(("time", name))  # with the vehicles or deliveries given, their legs make up the km
+            else:
+                moves.append((lever or "rate", name))
+        moves = list(dict.fromkeys(moves))
+        for lever, name in moves:
             if (other := taken.setdefault((name, lever), where)) != where:
                 raise ValueError(f"{where}: it changes the same setting of {name} as {other[len('targets: ') :]}")
-            if lever == "go_on" and section["tour"] == "planned":
-                raise ValueError(f"{where}: {name} has planned tours; change its max_stops instead")
-            if lever == "time" and section["next_stop"]["time"] >= 0:
-                raise ValueError(f"{where}: segments.{name}.next_stop.time must be below 0")
-        levers.append((lever, segments))
+            section = settings.segments.get(name, {})
+            if lever == "go_on" and "go_on" not in section:
+                raise ValueError(f"{where}: {name} plans its tours; change its max_stops instead")
+            if lever == "time":
+                part = CHOICE.get(section["chain"])
+                if part is None:
+                    raise ValueError(
+                        f"{where}: the trips of {name} have no coefficient of time, as depots have territories"
+                    )
+                if section[part]["time"] >= 0:
+                    raise ValueError(f"{where}: segments.{name}.{part}.time must be below 0")
+        levers.append(moves)
     for group, rows in table[table["measure"] == "km_share"].groupby("group"):
         if sorted(rows["period"]) != sorted(periods) or abs(rows["target"].sum() - 1) > 0.01:
             raise ValueError(f"targets: km_share of {group}: expected a share for each period, which add up to 1")
-    return levers
+    for group, rows in table[table["measure"] == "stops_share"].groupby("group"):
+        first = rows["stops"].sort_values()
+        if first.isna().any() or first.duplicated().any() or first.min() != 1 or abs(rows["target"].sum() - 1) > 0.01:
+            raise ValueError(
+                f"targets: stops_share of {group}: expected shares by the first stops of each band, from 1"
+            )
+        for most in _rounds(settings, group):
+            if len(set(_band(first, np.array(list(most))))) < len(rows):
+                raise ValueError(f"targets: stops_share of {group}: max_stops lacks a band")
+    moved = [name for name, lever in taken if lever == "rate"]
+    return levers, [name for name in moved if settings.segments[name]["chain"] == "services"]
 
 
 def _measure(model: FreightModel, table: pd.DataFrame) -> np.ndarray:
-    totals = pd.concat([model.totals("segment"), model.totals("class")])
+    by_class = model.totals("class")
+    by_class["vehicles"] -= by_class["added"]
+    totals = pd.concat([model.totals("segment"), by_class])
     values = np.array([totals.loc[key] for key in zip(table["group"], table["measure"], strict=True)], np.float64)
     if (bad := ~(values > 0)).any():
         row = table[bad].iloc[0]
@@ -155,17 +335,24 @@ def _measure(model: FreightModel, table: pd.DataFrame) -> np.ndarray:
 
 
 def _fit_hours(
-    day: Day, settings: Settings, first_hours: dict[str, dict[int, float]], goal: np.ndarray
+    day: Day, settings: Settings, group: str, first_hours: dict[str, dict[int, float]], goal: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, dict[str, dict[int, float]]]:
-    """The share of the km in each period of the last run, the best that other start hours give, and these by segment
+    """The share of the km of a segment or class in each period of the last run, the best that other start hours give,
+    and these by segment
 
-    A tour of a segment that starts in an hour drives in each period what those of the last run do.
+    A vehicle that starts its first tour of a segment in an hour drives in each period what those of the last run do.
+    Its next tours leave when it is back, whatever their start hour. As the first tour has the earliest of the hours
+    that all its tours drew, the shares move less the more tours a vehicle makes.
     """
     n_segments, n_periods = len(settings.segments), len(settings.periods)
     where = [list(settings.segments).index(name) for name in first_hours]
-    start = day.segment.astype(np.int64) * 24 + (day.start // 60).astype(np.int64) % 24
+    of_vehicle = day.vehicle.astype(np.int64) * n_segments + day.segment
+    first_start = np.full(len(day.vehicle_class) * n_segments, np.inf)
+    np.minimum.at(first_start, of_vehicle, day.start)
+    start = day.segment.astype(np.int64) * 24 + (first_start[of_vehicle] // 60).astype(np.int64) % 24
     cell = start[day.tour] * n_periods + day.period
-    km = np.bincount(cell, day.trip_km, n_segments * 24 * n_periods).reshape(n_segments, 24, n_periods)[where]
+    trip_km = day.trip_km * _of_group(day, settings, group)[day.tour]
+    km = np.bincount(cell, trip_km, n_segments * 24 * n_periods).reshape(n_segments, 24, n_periods)[where]
 
     def table(hours: list[dict[int, float]]) -> np.ndarray:
         share = np.array([[of.get(hour, 0.0) for hour in range(24)] for of in hours])
@@ -181,29 +368,80 @@ def _fit_hours(
         share = share * np.divide(pull, of_hour, out=np.ones_like(pull), where=of_hour > 0)
         share = (share / share.sum(axis=1, keepdims=True) + FIRST_HOURS * first) / (1 + FIRST_HOURS)
     best = np.einsum("sh,shp->p", share, km_per_share)
+    tours = np.bincount(day.segment, minlength=n_segments)
+    vehicles = np.bincount(np.unique(of_vehicle) % n_segments, minlength=n_segments)
+    step = (vehicles / np.maximum(tours, 1))[where][:, None]
+    share = now * np.divide(share, now, out=np.zeros_like(now), where=now > 0) ** step
+    share /= share.sum(axis=1, keepdims=True)
     hours = {name: {h: float(share[i, h]) for h in of} for i, (name, of) in enumerate(first_hours.items())}
     return km.sum(axis=(0, 1)) / km.sum(), best / best.sum(), hours
 
 
-def _scale_rates(section: dict, factor: float) -> None:
-    rates = section[RATE[section["tour"]]]
+def _scale(rates: dict[str, float], factor: float) -> None:
     for name in rates:
         rates[name] *= factor
 
 
-def _move(lever: str, sections: list[dict], goal: float, value: float, size: float) -> None:
-    for section in sections:
-        if lever == "rate":
-            _scale_rates(section, (goal / value) ** min(size, 1.0))
-        elif lever == "go_on":
-            # The stops after the first are close to the odds of going on
-            shift = size * math.log((goal - 1) / max(value - 1, 1e-3))
-            section["go_on"]["constant"] += min(max(shift, -MAX_STEP), MAX_STEP)
-        else:
-            factor = math.exp(min(max(size * math.log(value / goal), -MAX_STEP), MAX_STEP))
-            stop = section["next_stop"]
-            for name in stop.keys() & {"time", "time_to_end"}:
-                stop[name] *= factor
+def _scale_rates(section: dict, factor: float) -> None:
+    if section["chain"] == "services":
+        _scale(section["goes_out"], factor)
+        return
+    if section["chain"] == "gig":
+        section["workers"]["number"] *= factor
+        return
+    who = section["receives" if section["chain"] == "goods" else "parcels"]
+    for name in who.keys() & {"firms", "households"}:
+        _scale(who[name], factor)
+
+
+def _make_room(settings: Settings, given: set[str], fits: Sequence[RateFit] = ()) -> None:
+    """Give firms more vehicles of the classes of which more than all would go out for services: those of the
+    industries with a target of their own first, and then of all
+
+    Classes of `given` have targets for their vehicles, and are an error.
+    """
+    for name, of_class in settings.classes.items():
+        sections = [of for of in settings.segments.values() if of["chain"] == "services" and of["class"] == name]
+        shares = [section["goes_out"] for section in sections]
+        for fit in fits:
+            if name in given or fit.measure != "vehicle_days" or not any(fit.sections[0] is of for of in sections):
+                continue
+            for industry in fit.alone & of_class["vehicles"].keys():
+                most = max(sum(share.get(industry, 0.0) for share in shares), 1.0)
+                of_class["vehicles"][industry] *= most
+                for share in shares:
+                    if industry in share:
+                        share[industry] /= most
+        most = max(
+            (sum(share.get(of, 0.0) for share in shares) for of in {of for share in shares for of in share}), default=0
+        )
+        if most <= 1:
+            continue
+        if name in given:
+            raise ValueError(f"targets: more vehicles of {name} would have to go out than there are")
+        logger.info("more vehicles of %s would go out than there are: firms get %.3f times as many", name, most)
+        _scale(of_class["vehicles"], most)
+        for section in sections:
+            _scale_rates(section, 1 / most)
+
+
+def _move(lever: str, settings: Settings, name: str, goal: float, value: float, size: float) -> None:
+    section = settings.classes[name] if lever in ("fleet", "trucks") else settings.segments[name]
+    if lever == "fleet":
+        _scale(section["vehicles"], (goal / value) ** min(size, 1.0))
+    elif lever == "trucks":
+        section["tours_a_day"] = max(section["tours_a_day"] * (value / goal) ** min(size, 1.0), 1.0)
+    elif lever == "rate":
+        _scale_rates(section, (goal / value) ** min(size, 1.0))
+    elif lever == "go_on":
+        # The stops after the first are close to the odds of going on
+        shift = size * math.log((goal - 1) / max(value - 1, 1e-3))
+        section["go_on"]["constant"] += min(max(shift, -MAX_STEP), MAX_STEP)
+    else:
+        factor = math.exp(min(max(size * math.log(value / goal), -MAX_STEP), MAX_STEP))
+        stop = section[CHOICE[section["chain"]]]
+        for key in stop.keys() & {"time", "time_to_end"}:
+            stop[key] *= factor
 
 
 def fit_to_counts(
@@ -236,9 +474,11 @@ def fit_to_counts(
     variance = np.diag(np.linalg.inv(information))
     for name, value in zip(names, factor, strict=True):
         _scale_rates(settings.segments[name], float(value))
+    _make_room(settings, set())
     report = pd.DataFrame(
         {"factor": factor, "error": np.sqrt(variance), "from_counts": 1 - of_prior * variance},
         index=pd.Index(names, name="segment"),
     )
-    report.attrs["counts"] = table.assign(before=other + volume.sum(axis=1), after=other + volume @ factor)
+    compared = table.assign(before=other + volume.sum(axis=1), after=other + volume @ factor)
+    report.attrs["counts"] = compared.to_dict("list")
     return report

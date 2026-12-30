@@ -1,0 +1,125 @@
+---
+title: "Services and trades"
+description: "Firms whose vehicles go from customer to customer: which go out, the next customer, and when the day ends."
+aliases: [sequential-tours.html]
+jupyter: python3
+execute:
+  echo: false
+---
+
+A builder or a carer doesn't know the whole day when it starts. The vehicle chooses the next customer from where it is,
+serves it, and decides whether to go on, as in the model of @hunt2007. In simplefreight the vehicle belongs to a firm of
+the list, and each customer is a firm or household of the lists.
+
+```{mermaid}
+flowchart LR
+  F[("Firms")] --> A["1. How many<br/>vehicles the firm has"] --> B["2. Which are<br/>electric"] --> C["3. Which go out,<br/>when and from where"]
+  C --> D["4. Next customer:<br/>a firm or a household"] --> E{"5. Another<br/>customer?"}
+  R[("Restrictions")] --> D
+  E -->|yes| D
+  E -->|no| T["Tour"]
+```
+
+Steps 1 and 2 are the same in all segments of a class: [the vehicles of a firm](firms.qmd#vehicles).
+
+## Which vehicles go out {#goes-out}
+
+`goes_out` is the share of a firm's vehicles that work in this segment today, by industry. Each zone and industry gets its
+share as closely as whole vehicles allow.
+
+Segments of the same class share the vehicles. If trades take 70% of the vans of builders and sales 10%, the other 20%
+stay, or make [deliveries](goods.qmd). The shares of an industry can't add up to more than 1.
+
+## When, and from where {#driver-home}
+
+Each vehicle draws a start hour from `start_hours`, and a minute in it.
+
+It starts and ends at its firm. But many vans spend the night at the driver's home, and `driver_home` gives them one:
+
+- `start` and `end` are the shares of vehicles that start and end the day there;
+- the home is a choice among all zones where the vehicle may be, by their number of households and the free-flow `time`
+  from the firm.
+
+One draw decides both ends. With equal shares, a vehicle that starts at home ends there. With `start` above `end`, some
+start at home and end at the firm.
+
+## The next customer {#next-stop}
+
+Every firm and household of the city is an alternative. The utility of customer $c$ in zone $j$, for a vehicle in zone $i$
+that ends its day in zone $e$, is
+
+$$
+U_c = \ln w_c + \beta_{t}\,t_{ij} + \beta_{e}\,t_{je} + \beta_{p}\,p_j + \varepsilon_c
+$$
+
+| Term | Setting, in `customers` | Meaning |
+| --- | --- | --- |
+| $w_c$ | `firms`, `jobs_power`, `powers` | for a firm: the weight of its industry times its jobs, or another measure of its [size](firms.qmd#size), to the power |
+| | `households` | for a household: the sum of its columns times their weights; `constant` is the same for all |
+| $\beta_t$, $t_{ij}$ | `time` | the minutes from here to the customer; below 0 |
+| $\beta_e$, $t_{je}$ | `time_to_end` | the minutes from the customer to where the day ends, which keeps the tour near its end; below 0 or left out |
+| $\beta_p$, $p_j$ | `charge` | the daily charge of the zone, for a vehicle that [hasn't paid it](policies.qmd#charges); below 0 |
+| $\varepsilon_c$ | | a [random term](keyed-draws.qmd) of the vehicle for this stop |
+
+Customers of the same zone differ only in $w_c$. So the model draws the zone first, with the $w_c$ of its customers added
+up, and then the customer among those of the zone. That is the same logit in two steps, and takes seconds with a million
+households. Nothing is sampled.
+
+**Restrictions** come in here. A zone has no chance if, in the period of the trip, the vehicle is [banned
+there](policies.qmd#bans), if it would take an electric one out of its [range](policies.qmd#range), or if it has no path. Where
+only electric vehicles may go, customers count for more to these, so that they [take over visits](policies.qmd#bans) of the
+others.
+
+**Visits grow less than jobs.** An office of 1,000 people doesn't get 100 times the vans of one of 10. With a `jobs_power` of
+1, large employers and the main roads to them get too many vehicles, and homes too few. Start with 0.5, as for deliveries:
+[Hobart's counts](validation.qmd#hobart) agree.
+
+A useful way to read `time` is the time that halves the odds of a customer, $\ln 2 / |\beta_t|$: with −0.15, one that is 4.6
+minutes further has half the chance of another like it.
+
+```{python}
+import sys
+
+sys.path.insert(0, "../files")
+import matplotlib.pyplot as plt
+import numpy as np
+from _model import COLORS, settings
+
+trades = settings()["segments"]["trades"]
+minutes = np.linspace(0, 30, 121)
+fig, ax = plt.subplots(figsize=(7, 3), layout="constrained")
+for value, color in zip((-0.05, -0.10, -0.15), COLORS, strict=False):
+    ax.plot(minutes, np.exp(value * minutes), color=color, linewidth=2)
+    ax.annotate(f"time: {value}", (minutes[-1], np.exp(value * minutes[-1])), xytext=(5, 0),
+                textcoords="offset points", va="center")
+ax.set(xlabel="Minutes to the customer", ylabel="Factor on the odds", xlim=(0, 30), ylim=(0, 1))
+ax.spines[["top", "right"]].set_visible(False)
+```
+
+## Another customer, or the end of the day {#go-on}
+
+Every vehicle that goes out has a first customer. After each one, the chance of another is
+
+$$
+P(\text{go on}) = \frac{1}{1 + e^{-(\alpha + \gamma h)}}
+$$
+
+with $\alpha$ the `constant` of `go_on`, $\gamma$ its `hours` and $h$ the hours since the vehicle set out. With $\gamma$
+below 0, a vehicle that has worked for long tends to finish. After `max_hours`, if the segment has it, it always does.
+
+A vehicle that finishes drives to where its day ends. That trip can end after the limit.
+
+```{python}
+hours = np.linspace(0, 12, 121)
+constant, slope = trades["go_on"]["constant"], trades["go_on"]["hours"]
+fig, ax = plt.subplots(figsize=(7, 3), layout="constrained")
+ax.plot(hours, 1 / (1 + np.exp(-(constant + slope * hours))), color=COLORS[0], linewidth=2)
+ax.set(xlabel="Hours since the vehicle set out", ylabel="Chance to go on", xlim=(0, 12), ylim=(0, 1),
+       title=f"trades of the example model: constant {constant}, hours {slope}")
+ax.spines[["top", "right"]].set_visible(False)
+```
+
+## Order in time
+
+Vehicles only move forward in time. The model takes the periods one after the other and moves every vehicle that is out
+until its clock leaves the period, so it needs the skims of one period at a time in its fast memory.

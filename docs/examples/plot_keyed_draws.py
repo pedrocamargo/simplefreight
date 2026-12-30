@@ -7,8 +7,8 @@
 # ---
 
 # %% [markdown]
-# Every random draw belongs to a vehicle ([keyed draws](../concepts/keyed-draws.qmd)). This example changes one thing
-# at a time and looks at which vehicles notice.
+# Every random draw belongs to a firm, a vehicle or a household ([keyed draws](../concepts/keyed-draws.qmd)). This
+# example changes one thing at a time and looks at which vehicles notice.
 
 # %%
 import shutil
@@ -28,9 +28,9 @@ with Project.open(root) as project:
 
 
 def by_vehicle(segment: str) -> pd.DataFrame:
-    """The tours of a segment in the last run, by the vehicle: its base zone and its number there"""
-    tours = model.tours
-    return tours[tours.segment == segment].set_index(["base_zone_id", "number"])[["out_hour", "stops", "km"]]
+    """The tours of a segment in the last run, by the vehicle: its firm and its number there"""
+    tours = model.tours.join(model.vehicles.number, on="vehicle_id")
+    return tours[tours.segment == segment].set_index(["firm_id", "number"])[["out_hour", "stops", "km"]]
 
 
 base = by_vehicle("trades")
@@ -46,18 +46,32 @@ by_vehicle("trades").equals(base)
 # %% [markdown]
 # ## Growth
 #
-# With 10% more vehicles for each job, those of the base stay as they were, and the new ones come on top:
+# If 10% more of the vans go out, those of the base go out as they did, and the new ones come on top:
 
 # %%
-rates = model.settings.segments["trades"]["vehicle_days"]
-for column in rates:
-    rates[column] *= 1.1
+goes_out = model.settings.segments["trades"]["goes_out"]
+for industry in goes_out:
+    goes_out[industry] *= 1.1
 model.run()
 grown = by_vehicle("trades")
-print(f"{len(grown) - len(base)} new vehicles; those of the base unchanged: {grown.loc[base.index].equals(base)}")
+print(f"{len(grown) - len(base)} more vans; those of the base unchanged: {grown.loc[base.index].equals(base)}")
 
-for column in rates:
-    rates[column] /= 1.1
+for industry in goes_out:
+    goes_out[industry] /= 1.1
+
+# %% [markdown]
+# ## More electric vehicles
+#
+# With twice the share, the electric ones of the base stay electric and about as many others change:
+
+# %%
+electric = model.vehicles.electric
+model.settings.classes["lcv"]["electric"] *= 2
+model.run()
+more = model.vehicles.electric
+print(f"{electric.sum()} electric before, {more.sum()} after, {(electric & more).sum()} of them in both")
+
+model.settings.classes["lcv"]["electric"] /= 2
 
 # %% [markdown]
 # ## Other travel times
@@ -79,7 +93,7 @@ print(f"The km of all of them changed by {delayed.km.sum() / base.km.sum() - 1:+
 # ## Another seed, and replications
 #
 # Another seed is another day. The spread between seeds is the noise of a result, here the daily km of the rigid trucks,
-# a small group. With ten `replications`, each vehicle is simulated ten times with a tenth of the weight:
+# a small group. With ten `replications`, the day is simulated ten times, and each row has a tenth of the weight:
 
 
 # %%

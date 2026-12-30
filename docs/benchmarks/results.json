@@ -1,0 +1,442 @@
+{
+ "grid": {
+  "size": [
+   [
+    500,
+    50000
+   ],
+   [
+    1000,
+    100000
+   ],
+   [
+    2000,
+    200000
+   ],
+   [
+    4000,
+    400000
+   ],
+   [
+    6000,
+    600000
+   ],
+   [
+    8000,
+    800000
+   ]
+  ],
+  "firms": [
+   [
+    4000,
+    100000
+   ],
+   [
+    4000,
+    200000
+   ],
+   [
+    4000,
+    400000
+   ],
+   [
+    4000,
+    800000
+   ],
+   [
+    4000,
+    1600000
+   ]
+  ],
+  "threads": [
+   4000,
+   400000
+  ]
+ },
+ "computer": {
+  "Processor": "Intel(R) Core(TM) Ultra 9 285K",
+  "Cores and threads": "24 and 24",
+  "Memory": "205 GB",
+  "Operating system": "Windows-11-10.0.26300-SP0",
+  "Python and NumPy": "3.13.13 and 2.6.0",
+  "Commit": "030d06b",
+  "Date": "2026-12-30"
+ },
+ "cases": [
+  {
+   "zones": 500,
+   "firms": 50000,
+   "threads": 24,
+   "cpu_before": 7.4,
+   "lists": 0.1005,
+   "services": 0.03815,
+   "goods": 0.06559,
+   "parcels": 0.04357,
+   "gig": 0.06535,
+   "day": 0.1601,
+   "matrices": 0.0264,
+   "tables": 0.1167,
+   "memory_gb": 0.2943,
+   "vehicles": 20863,
+   "tours": 20885,
+   "stops": 156404,
+   "stops_by_chain": {
+    "services": 46333,
+    "goods": 59156,
+    "parcels": 40915,
+    "gig": 10000
+   },
+   "banned": 0.1763
+  },
+  {
+   "zones": 1000,
+   "firms": 100000,
+   "threads": 24,
+   "cpu_before": 8.4,
+   "lists": 0.1223,
+   "services": 0.08951,
+   "goods": 0.1673,
+   "parcels": 0.08561,
+   "gig": 0.1313,
+   "day": 0.3603,
+   "matrices": 0.08756,
+   "tables": 0.2117,
+   "memory_gb": 0.4455,
+   "vehicles": 42053,
+   "tours": 42095,
+   "stops": 313768,
+   "stops_by_chain": {
+    "services": 94057,
+    "goods": 117964,
+    "parcels": 81747,
+    "gig": 20000
+   },
+   "banned": 0.3724
+  },
+  {
+   "zones": 2000,
+   "firms": 200000,
+   "threads": 24,
+   "cpu_before": 8.2,
+   "lists": 0.2049,
+   "services": 0.2197,
+   "goods": 0.4017,
+   "parcels": 0.1951,
+   "gig": 0.3068,
+   "day": 0.8769,
+   "matrices": 0.3517,
+   "tables": 0.3742,
+   "memory_gb": 1.019,
+   "vehicles": 83929,
+   "tours": 83993,
+   "stops": 625388,
+   "stops_by_chain": {
+    "services": 187936,
+    "goods": 234208,
+    "parcels": 163244,
+    "gig": 40000
+   },
+   "banned": 1.015
+  },
+  {
+   "zones": 4000,
+   "firms": 400000,
+   "threads": 24,
+   "cpu_before": 9.8,
+   "lists": 0.4012,
+   "services": 0.5888,
+   "goods": 0.9273,
+   "parcels": 0.4662,
+   "gig": 0.7835,
+   "day": 2.267,
+   "matrices": 1.478,
+   "tables": 0.7793,
+   "memory_gb": 3.192,
+   "vehicles": 168082,
+   "tours": 168206,
+   "stops": 1254541,
+   "stops_by_chain": {
+    "services": 378720,
+    "goods": 469344,
+    "parcels": 326477,
+    "gig": 80000
+   },
+   "banned": 2.723
+  },
+  {
+   "zones": 4000,
+   "firms": 400000,
+   "threads": 1,
+   "cpu_before": 9.6,
+   "lists": 0.4259,
+   "services": 3.14,
+   "goods": 4.005,
+   "parcels": 0.7129,
+   "gig": 1.115,
+   "day": 7.836,
+   "matrices": 1.503,
+   "tables": 0.7265,
+   "memory_gb": 3.169,
+   "vehicles": 168082,
+   "tours": 168206,
+   "stops": 1254541,
+   "stops_by_chain": {
+    "services": 378720,
+    "goods": 469344,
+    "parcels": 326477,
+    "gig": 80000
+   },
+   "banned": 8.141
+  },
+  {
+   "zones": 4000,
+   "firms": 400000,
+   "threads": 2,
+   "cpu_before": 6.3,
+   "lists": 0.3926,
+   "services": 1.677,
+   "goods": 2.202,
+   "parcels": 0.5997,
+   "gig": 0.9481,
+   "day": 4.616,
+   "matrices": 1.481,
+   "tables": 0.7471,
+   "memory_gb": 3.167,
+   "vehicles": 168082,
+   "tours": 168206,
+   "stops": 1254541,
+   "stops_by_chain": {
+    "services": 378720,
+    "goods": 469344,
+    "parcels": 326477,
+    "gig": 80000
+   },
+   "banned": 5.522
+  },
+  {
+   "zones": 4000,
+   "firms": 400000,
+   "threads": 4,
+   "cpu_before": 5.3,
+   "lists": 0.4011,
+   "services": 1.209,
+   "goods": 1.488,
+   "parcels": 0.5384,
+   "gig": 0.8724,
+   "day": 3.175,
+   "matrices": 1.444,
+   "tables": 0.7713,
+   "memory_gb": 3.154,
+   "vehicles": 168082,
+   "tours": 168206,
+   "stops": 1254541,
+   "stops_by_chain": {
+    "services": 378720,
+    "goods": 469344,
+    "parcels": 326477,
+    "gig": 80000
+   },
+   "banned": 3.894
+  },
+  {
+   "zones": 4000,
+   "firms": 400000,
+   "threads": 8,
+   "cpu_before": 3.7,
+   "lists": 0.392,
+   "services": 0.7708,
+   "goods": 1.111,
+   "parcels": 0.5122,
+   "gig": 0.8272,
+   "day": 2.611,
+   "matrices": 1.497,
+   "tables": 0.7097,
+   "memory_gb": 3.157,
+   "vehicles": 168082,
+   "tours": 168206,
+   "stops": 1254541,
+   "stops_by_chain": {
+    "services": 378720,
+    "goods": 469344,
+    "parcels": 326477,
+    "gig": 80000
+   },
+   "banned": 2.808
+  },
+  {
+   "zones": 4000,
+   "firms": 400000,
+   "threads": 16,
+   "cpu_before": 5.5,
+   "lists": 0.3949,
+   "services": 0.6482,
+   "goods": 0.9576,
+   "parcels": 0.4917,
+   "gig": 0.8166,
+   "day": 2.307,
+   "matrices": 1.527,
+   "tables": 0.7443,
+   "memory_gb": 3.181,
+   "vehicles": 168082,
+   "tours": 168206,
+   "stops": 1254541,
+   "stops_by_chain": {
+    "services": 378720,
+    "goods": 469344,
+    "parcels": 326477,
+    "gig": 80000
+   },
+   "banned": 2.593
+  },
+  {
+   "zones": 6000,
+   "firms": 600000,
+   "threads": 24,
+   "cpu_before": 5.0,
+   "lists": 0.6888,
+   "services": 1.11,
+   "goods": 1.589,
+   "parcels": 0.7736,
+   "gig": 1.418,
+   "day": 4.067,
+   "matrices": 3.386,
+   "tables": 1.082,
+   "memory_gb": 6.674,
+   "vehicles": 250752,
+   "tours": 250939,
+   "stops": 1872784,
+   "stops_by_chain": {
+    "services": 561724,
+    "goods": 701836,
+    "parcels": 489224,
+    "gig": 120000
+   },
+   "banned": 4.735
+  },
+  {
+   "zones": 8000,
+   "firms": 800000,
+   "threads": 24,
+   "cpu_before": 7.8,
+   "lists": 0.8489,
+   "services": 1.865,
+   "goods": 2.407,
+   "parcels": 1.094,
+   "gig": 2.23,
+   "day": 6.073,
+   "matrices": 4.727,
+   "tables": 1.514,
+   "memory_gb": 11.52,
+   "vehicles": 335521,
+   "tours": 335733,
+   "stops": 2502118,
+   "stops_by_chain": {
+    "services": 752607,
+    "goods": 936650,
+    "parcels": 652861,
+    "gig": 160000
+   },
+   "banned": 7.481
+  },
+  {
+   "zones": 4000,
+   "firms": 100000,
+   "threads": 24,
+   "cpu_before": 9.0,
+   "lists": 0.1448,
+   "services": 0.2344,
+   "goods": 0.2489,
+   "parcels": 0.1495,
+   "gig": 0.3125,
+   "day": 0.7094,
+   "matrices": 1.48,
+   "tables": 0.2136,
+   "memory_gb": 2.967,
+   "vehicles": 42094,
+   "tours": 42125,
+   "stops": 312869,
+   "stops_by_chain": {
+    "services": 93656,
+    "goods": 117488,
+    "parcels": 81746,
+    "gig": 19979
+   },
+   "banned": 0.8396
+  },
+  {
+   "zones": 4000,
+   "firms": 200000,
+   "threads": 24,
+   "cpu_before": 8.1,
+   "lists": 0.2098,
+   "services": 0.3415,
+   "goods": 0.4861,
+   "parcels": 0.2447,
+   "gig": 0.4755,
+   "day": 1.217,
+   "matrices": 1.513,
+   "tables": 0.3718,
+   "memory_gb": 3.047,
+   "vehicles": 83820,
+   "tours": 83885,
+   "stops": 624676,
+   "stops_by_chain": {
+    "services": 187173,
+    "goods": 234201,
+    "parcels": 163302,
+    "gig": 40000
+   },
+   "banned": 1.483
+  },
+  {
+   "zones": 4000,
+   "firms": 800000,
+   "threads": 24,
+   "cpu_before": 9.6,
+   "lists": 0.8008,
+   "services": 1.146,
+   "goods": 1.999,
+   "parcels": 0.8906,
+   "gig": 1.378,
+   "day": 4.285,
+   "matrices": 1.532,
+   "tables": 1.38,
+   "memory_gb": 3.452,
+   "vehicles": 333188,
+   "tours": 333443,
+   "stops": 2499672,
+   "stops_by_chain": {
+    "services": 750613,
+    "goods": 936185,
+    "parcels": 652874,
+    "gig": 160000
+   },
+   "banned": 4.886
+  },
+  {
+   "zones": 4000,
+   "firms": 1600000,
+   "threads": 24,
+   "cpu_before": 2.9,
+   "lists": 1.708,
+   "services": 2.255,
+   "goods": 3.93,
+   "parcels": 1.812,
+   "gig": 2.686,
+   "day": 8.416,
+   "matrices": 1.347,
+   "tables": 2.695,
+   "memory_gb": 3.959,
+   "vehicles": 664763,
+   "tours": 665226,
+   "stops": 5002816,
+   "stops_by_chain": {
+    "services": 1504770,
+    "goods": 1872411,
+    "parcels": 1305635,
+    "gig": 320000
+   },
+   "banned": 11.52
+  }
+ ]
+}

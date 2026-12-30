@@ -18,7 +18,7 @@ metadata-files:
 
 website:
   title: "simplefreight"
-  description: "Simple tour-based microsimulation of urban commercial vehicles: trades and service vans, delivery vans and trucks."
+  description: "Simple tour-based microsimulation of urban commercial vehicles, from the firms and households of a city."
   site-url: https://pedrocamargo.github.io/simplefreight/
   repo-url: https://github.com/pedrocamargo/simplefreight
   page-navigation: true
@@ -32,7 +32,7 @@ website:
         href: concepts/index.qmd
       - text: "Model structure"
         href: setup.qmd
-      - text: "Synthetic firms"
+      - text: "Firms and depots"
         href: synthesis/index.qmd
       - text: "Examples"
         href: examples/index.qmd
@@ -57,13 +57,17 @@ website:
         - section: "The model"
           contents:
             - concepts/index.qmd
-            - concepts/sequential-tours.qmd
-            - concepts/planned-tours.qmd
+            - concepts/firms.qmd
+            - concepts/services.qmd
+            - concepts/goods.qmd
+            - concepts/parcels.qmd
+            - concepts/gig.qmd
+            - concepts/policies.qmd
             - concepts/keyed-draws.qmd
         - section: "Using it"
           contents:
-            - concepts/policies.qmd
             - concepts/calibration.qmd
+            - concepts/validation.qmd
             - concepts/data.qmd
             - concepts/performance.qmd
     - id: structure
@@ -75,19 +79,24 @@ website:
           href: files/index.qmd
           contents:
             - files/settings.qmd
+            - files/firms.qmd
+            - files/households.qmd
             - files/zones.qmd
             - files/skims.qmd
-            - files/zone-rules.qmd
             - files/calibration-targets.qmd
             - files/counts.qmd
             - files/outputs.qmd
     - id: synthesis
-      title: "Synthetic firms"
+      title: "Firms and depots"
       style: docked
       contents:
         - synthesis/index.qmd
-        - text: "Example"
-          href: examples/synthetic_firms.ipynb
+        - synthesis/variables.qmd
+        - synthesis/depots.qmd
+        - section: "Examples"
+          contents:
+            - examples/synthetic_firms.ipynb
+            - examples/parcel_depots.ipynb
     - id: examples
       title: "Examples"
       style: docked
@@ -96,14 +105,16 @@ website:
         - section: "Full runs"
           contents:
             - examples/aequilibrae_project.ipynb
-            - examples/zone_rules.ipynb
+            - examples/bans.ipynb
+            - examples/electric_fleets.ipynb
         - section: "Step by step"
           contents:
-            - examples/one_vehicle.ipynb
+            - examples/decisions.ipynb
             - examples/keyed_draws.ipynb
-        - section: "Synthetic firms"
+        - section: "Lists"
           contents:
             - examples/synthetic_firms.ipynb
+            - examples/parcel_depots.ipynb
         - section: "Calibration"
           contents:
             - examples/calibration.ipynb
@@ -143,15 +154,19 @@ quartodoc:
     member_order: source
   sections:
     - title: "The freight model"
-      desc: "A city's zones and skims, its vehicles' tours and trips, zone rules, calibration and outputs."
+      desc: "The firms and households of a city, their vehicles, tours and trips, calibration and outputs."
       contents:
         - FreightModel
         - name: Skims
           package: simplefreight._skims
-    - title: "Synthetic firms"
-      desc: "The firms of a region by zone, industry and jobs, from the tables that there are."
+    - title: "Synthetic firms and depots"
+      desc: "The firms of a region by zone, industry and jobs, and the depots of parcel carriers, from the data that there are."
       contents:
         - name: synthesise_firms
+          package: simplefreight.synthesis
+        - name: synthesise_variable
+          package: simplefreight.synthesis
+        - name: synthesise_depots
           package: simplefreight.synthesis
 
 format:
