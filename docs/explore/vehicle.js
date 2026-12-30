@@ -193,7 +193,7 @@ function rounds(owner, things, chosen, home = false) {
 // On demand -------------------------------------------------------------------------------------------------------------
 
 const onDemand = {
-  inputs: () => [number("pickup", "minutes to the pick-up", 5, 0, 60, 1), number("door", "minutes from there to the door", 8, 0, 60, 1)],
+  inputs: () => [number("pickup", "minutes to the pick-up", 5, 0, 60, 1), number("door", "minutes to the door", 8, 0, 60, 1)],
   note: "An example, not a forecast: every order takes the same minutes, as the page doesn't read the skims.",
   cards: () => [
     card("order", "An order, with a courier who is free"),

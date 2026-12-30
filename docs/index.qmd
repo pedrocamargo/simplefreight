@@ -93,7 +93,7 @@ didn't. What it adds is who drives, for whom, and what they do when something ch
 | Full microsimulation | Every vehicle and every stop of the day, with its time, place and customer |
 | Reproducible, with little noise | Every random draw [belongs to a firm, vehicle or household](concepts/keyed-draws.qmd): never stored, never redrawn |
 | Skims in, trips out | The model is a Python object, [](`~simplefreight.FreightModel`): skims go in as AequilibraE matrices, and trip matrices come out the same way |
-| Scale | 4,000 zones, 400,000 firms and 2 million households in 3 seconds and 2.5 GB, with 4 threads ([Performance](concepts/performance.qmd)) |
+| Scale | 4,000 zones, 400,000 firms and 2 million households in 5 seconds and 4 GB, with 4 threads ([Performance](concepts/performance.qmd)) |
 | Easy to set up | One [settings file](files/settings.qmd), the two lists and a table of [zones](files/zones.qmd); [calibration](concepts/calibration.qmd) to totals and traffic counts is built in |
 
 ## Installation
