@@ -119,6 +119,9 @@ website:
           contents:
             - examples/calibration.ipynb
             - examples/counts.ipynb
+        - section: "Guides"
+          contents:
+            - examples/moto_couriers.qmd
   page-footer:
     left:
       - text: "© 2026 Pedro Camargo"
