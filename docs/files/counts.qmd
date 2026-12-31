@@ -12,7 +12,8 @@ A `.csv` or `.parquet` table, or a DataFrame, with a row per count:
 | one per segment, by its name | the segment's volume there in the last run; 0 or empty where the count doesn't include it |
 
 A row can be a site and a vehicle class. For a count of rigid trucks, the columns of the van segments are empty. Segments
-without a column keep their rates.
+without a column keep their rates. On-demand deliveries have no column, as gig workers make their trips. If several gig
+segments bring the same orders, these move with the first that has one.
 
 The volumes take an assignment of the trips by segment:
 

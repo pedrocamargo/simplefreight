@@ -25,13 +25,15 @@ Each target has one setting to move, so that you know what a calibration did:
 | Measure | What it moves |
 | --- | --- |
 | `vehicles` of a class, without those [added](goods.qmd#too-few) | the vehicles that firms have |
-| `vehicle_days`, those that go out | `goes_out` and `parcels`; for goods, the `tours_a_day` of a truck; for gig, the `number` of workers |
-| `stops`: deliveries, or parcels | `receives`, `parcels` or the `number` of gig workers |
+| `vehicle_days`, those that go out | `goes_out` and `parcels`; for goods, the `tours_a_day` of a truck; for gig workers, their `number` |
+| `stops`: deliveries, parcels or orders | `receives`, `parcels`, the `number` of gig workers, or the `orders` of [on-demand deliveries](on_demand.qmd#calibration) |
 | `stops_per_tour` | the `constant` of `go_on`; for services only |
-| `trip_km` | the coefficients of time of the `customers`, `suppliers` or `workers` |
+| `trip_km` | the coefficients of time of the `customers`, `suppliers`, `workers` or `pickups` |
 | `km` | the rates: `goes_out`, `receives`, `parcels` or the `number` of gig workers; with a target of `vehicle_days` for services, or of `stops` for goods, the coefficients of time |
-| `km_share` by period | the start hours |
+| `km_share` by period, but not for gig workers who bring orders | the start hours |
 | `stops_share` by band of stops | the shares of `max_stops`, of goods with [rounds of each firm](goods.qmd#rounds) |
+
+A segment of [on-demand deliveries](on_demand.qmd#calibration) takes targets of `stops` and `trip_km` only.
 
 Start with `vehicles`, from a register of vehicles by owner or a survey, and then with those that go out. If more would
 have to go out for services than the firms of an industry have, the firms get more. That is an error if a target also
@@ -47,8 +49,15 @@ A target is for a segment or for a class. That of a class scales all its segment
 the same setting of a segment are an error. [Calibration targets](../files/calibration-targets.qmd) gives the format.
 
 Some targets are out of reach. A small city can't have long trips, tours that last eight hours can't put all their
-km in one period, and long rounds may not fit in `max_hours`. The model then stops at the nearest it can get, and says
-so.
+km in one period, and long rounds may not fit in `max_hours`. The calibration then keeps the iteration that is nearest to
+all targets together, so that the others are still met, and a warning names those that it misses. Remove a target that
+stays out of reach, as its setting would otherwise go to an extreme for nothing.
+
+Many sets of start hours give almost the same `km_share`, as tours last for hours. Of those about as near to the
+targets, the calibration takes the ones that stray most smoothly from the hours in the settings, so that no hour gets
+most of the tours by chance. Start from smooth hours, even ones if you know no better, and go back to them before you
+calibrate again. Where [bans](policies.qmd) leave a vehicle only some hours to start in, it keeps to those whatever the
+shares of the others, and the calibration counts on that.
 
 ## By industry and size {#industries}
 
@@ -100,7 +109,8 @@ can move.
 
 Counts say how much traffic there is. They can't say whether it comes from more tours, more stops or longer trips, so
 `fit_to_counts` changes only the rates. You assign the trips by segment and give it the volumes of each segment at the
-count sites ([counts](../files/counts.qmd)).
+count sites ([counts](../files/counts.qmd)). The rate of gig deliveries is the `number` of workers, and the `orders`
+that they bring move with it.
 
 Each factor comes with its standard error and with `from_counts`, the part of it that the counts decide:
 

@@ -17,22 +17,27 @@ import pandas as pd
 import yaml
 
 FLEET = ("vehicles", "jobs_power", "powers", "even", "electric")
-CLASS = (*FLEET, "max_growth", "tours_a_day", "max_hours", "range", "kwh_per_km", "charger_kw")
+CLASS = (*FLEET, "max_growth", "tours_a_day", "max_hours", "range", "kwh_per_km", "charger_kw", "speed")
 EVERY = ("chain", "start_hours", "stop_minutes")
+ORDERS = ("orders", "order_hours", "pickups", "pickup_minutes", "max_minutes")
+OF_PARCELS = ("max_stops", "stop_minutes", "carriers", "depots")  # keys of gig workers who bring parcels
 REQUIRED = {  # keys of a segment by chain
     "services": (*EVERY, "class", "goes_out", "customers", "go_on"),
     "goods": (*EVERY, "vehicles", "receives", "suppliers", "max_stops", "max_hours"),
     "parcels": (*EVERY, "class", "parcels", "carriers", "max_stops", "max_hours"),
-    "gig": (*EVERY, "class", "works_for", "workers", "max_stops", "max_hours"),
+    "gig": ("chain", "start_hours", "class", "works_for", "workers", "max_hours"),
+    "on_demand": ("chain", "stop_minutes", *ORDERS),
 }
 OPTIONAL = {
     "services": ("driver_home", "max_hours"),
     "goods": ("stop_hours",),
     "parcels": ("electric",),
-    "gig": ("carriers", "depots", "zones", "electric"),
+    "gig": (*OF_PARCELS, "zones", "electric"),
+    "on_demand": (),
 }
-SOURCES = ("firms", "jobs_power", "powers", "households")  # keys of `customers`, `receives` and `parcels`
-NOT_OF_FIRMS = ("parcels", "gig")  # the chains whose vehicles are those of depots and workers
+SOURCES = ("firms", "jobs_power", "powers", "households")  # keys of `customers`, `pickups` and those of RECEIVES
+RECEIVES = {"goods": "receives", "parcels": "parcels", "on_demand": "orders"}  # what customers get, by chain
+NOT_OF_FIRMS = ("parcels", "gig", "on_demand")  # the chains that no vehicles of firms make
 MAX_HOURS = 24.0  # of the day of a vehicle and of a tour of services, unless the settings say less
 MAX_CLASSES = 4  # of a segment of goods
 FUELS = ("combustion", "electric")
@@ -74,9 +79,10 @@ class Settings:
         return hours
 
     def classes_of(self, segment: str) -> list[str]:
-        """The vehicle classes of a segment, the one that it prefers first"""
+        """The vehicle classes of a segment, the one that it prefers first; none for orders, which gig workers bring"""
         section = self.segments[segment]
-        return section["vehicles"] if section["chain"] == "goods" else [section["class"]]
+        names = section.get("vehicles" if section["chain"] == "goods" else "class", [])
+        return [names] if isinstance(names, str) else list(names)
 
 
 class Zones:
@@ -227,7 +233,7 @@ class Persons:
 
 @dataclass
 class Candidates:
-    """Those who can be gig workers of a segment: persons, or households without a list of persons"""
+    """Those who can be workers of a segment: persons, or households without a list of persons"""
 
     households: Households
     household: np.ndarray  # the row of that of each
@@ -301,7 +307,7 @@ class Inputs:
         return self.households.weights(weights, where)
 
     def sources(self, section: dict, where: str) -> list[tuple[_List, np.ndarray]]:
-        """The lists that a section `customers`, `receives` or `parcels` names, with its weight for each member"""
+        """The lists that a section such as `customers` names, with its weight for each member"""
         found: list[tuple[_List, np.ndarray]] = []
         if "firms" in section:
             found.append((self.firms, self.firms.weights(section, "firms", where)))
@@ -311,28 +317,43 @@ class Inputs:
             found.append((self.households, weights))
         return found
 
-    def candidates(self, name: str, section: dict) -> Candidates:
-        """Those who can be gig workers of a segment, as they meet its `where`"""
-        where, households, persons = f"segments.{name}.workers", self.households, self.persons
+    def candidates(self, name: str, section: dict) -> dict[str, Candidates]:
+        """Those who can be workers of each class of a gig segment: who meet its `where`, and that of the class"""
+        households, persons = self.households, self.persons
         if households is None:
-            raise ValueError(f"{where}: the settings name no households")
+            raise ValueError(f"segments.{name}.workers: the settings name no households")
         household = np.arange(len(households)) if persons is None else persons.household
-        found = np.ones(len(household), bool)
-        for column, wanted in section["workers"].get("where", {}).items():
-            if persons is not None and column in persons.table:
-                values = persons.table[column]
-            elif column in households.table:
-                values = households.table[column].iloc[household]
+
+        def meet(conditions: dict, where: str) -> np.ndarray:
+            found = np.ones(len(household), bool)
+            for column, wanted in conditions.items():
+                if persons is not None and column in persons.table:
+                    values = persons.table[column]
+                elif column in households.table:
+                    values = households.table[column].iloc[household]
+                else:
+                    raise ValueError(f"{where}: neither households nor persons have a column {column!r}")
+                found &= _meets(values, wanted, f"{where}.{column}")
+            return found
+
+        everyone = meet(section["workers"].get("where", {}), f"segments.{name}.workers.where")
+        classes, out = gig_classes(section), {}
+        total = sum(of["share"] for of in classes.values())
+        for vehicle, of in classes.items():
+            found = everyone & meet(of.get("where", {}), f"segments.{name}.class.{vehicle}.where")
+            rows, has = np.flatnonzero(found), np.zeros(len(households), bool)
+            has[household[rows]] = True
+            number = section["workers"]["number"] * of["share"] / total
+            if (n := has.sum()) < number:
+                part = "workers" if len(classes) == 1 else f"class.{vehicle}"
+                raise ValueError(
+                    f"segments.{name}.{part}: {number:g} workers, one a household, but only {n} households have one"
+                )
+            if persons is None:
+                out[vehicle] = Candidates(households, rows, np.full(len(rows), -1), households.ids[rows])
             else:
-                raise ValueError(f"{where}.where: neither households nor persons have a column {column!r}")
-            found &= _meets(values, wanted, f"{where}.where.{column}")
-        rows, number, has = np.flatnonzero(found), section["workers"]["number"], np.zeros(len(households), bool)
-        has[household[rows]] = True
-        if (n := has.sum()) < number:
-            raise ValueError(f"{where}: {number:g} workers, one a household, but only {n} households have one")
-        if persons is None:
-            return Candidates(households, rows, np.full(len(rows), -1), households.ids[rows])
-        return Candidates(households, household[rows], rows, persons.ids[rows])
+                out[vehicle] = Candidates(households, household[rows], rows, persons.ids[rows])
+        return out
 
     def customers(self, name: str, section: dict) -> np.ndarray:
         """float64 per zone, the weight of its customers for a segment, without that of `calibrate`"""
@@ -360,14 +381,19 @@ class Inputs:
         out: dict[str, np.ndarray] = {}
         for name, section in settings.segments.items():
             where = f"segments.{name}"
+            if section["chain"] == "on_demand":
+                self.sources(section["orders"], f"{where}.orders")
+                self.sources(section["pickups"], f"{where}.pickups")
+                continue
             if section["chain"] in NOT_OF_FIRMS:
-                for column in section["carriers"]:
+                for column in section.get("carriers", ()):
                     self.zones.check(column, f"{where}.carriers")
-                electric = section.get("electric", settings.classes[section["class"]]["electric"])
                 if section["chain"] == "gig":
                     self.candidates(name, section)
-                    if isinstance(electric, str) and self.households is not None:
-                        _shares(self.households.column(electric, f"{where}.electric"), f"{where}.electric")
+                    for vehicle in gig_classes(section):
+                        electric = section.get("electric", settings.classes[vehicle]["electric"])
+                        if isinstance(electric, str) and self.households is not None:
+                            _shares(self.households.column(electric, f"{where}.electric"), f"{where}.electric")
                     if "zones" in section:
                         self.zones.among(section["zones"], f"{where}.zones")
                     if "depots" in section:
@@ -376,6 +402,7 @@ class Inputs:
                             raise ValueError(f"{where}.depots: zone {others[0]} has no depot of its carriers")
                     continue
                 self.sources(section["parcels"], f"{where}.parcels")
+                electric = section.get("electric", settings.classes[section["class"]]["electric"])
                 if isinstance(electric, str):
                     self.zones.check(electric, f"{where}.electric")
                     _shares(self.zones.table[electric].to_numpy(), f"{where}.electric")
@@ -489,9 +516,14 @@ def read_settings(path: Path) -> tuple[Settings, Inputs]:
         if name in file["classes"]:
             raise ValueError(f"segments: {name!r} is also the name of a class")
         _check_segment(section, f"segments.{name}", file["classes"])
+    worked = set()
     for name, section in file["segments"].items():
         if section["chain"] == "gig":
             _check_employer(section, f"segments.{name}", file["segments"])
+            worked |= set(works_for(section))
+    for name, section in file["segments"].items():
+        if section["chain"] == "on_demand" and name not in worked:
+            raise ValueError(f"segments.{name}: no gig segment works for it, so nobody would bring its orders")
     bans, charges = file.get("bans") or {}, file.get("charges") or {}
     settings = Settings(
         path,
@@ -545,7 +577,7 @@ def _check_class(section: dict, where: str) -> dict:
     section["electric"] = _electric(section.get("electric", 0.0), f"{where}.electric")
     if ("kwh_per_km" in section) != ("charger_kw" in section):
         raise ValueError(f"{where}: kwh_per_km and charger_kw go together")
-    for key in ("max_hours", "range", "kwh_per_km", "charger_kw"):
+    for key in ("max_hours", "range", "kwh_per_km", "charger_kw", "speed"):
         if key in section:
             section[key] = _number(section[key], f"{where}.{key}")
             if section[key] == 0:
@@ -561,20 +593,35 @@ def _check_segment(section: dict, where: str, classes: dict[str, dict]) -> None:
     if chain not in REQUIRED:
         raise ValueError(f"{where}.chain: expected {', '.join(REQUIRED)}, got {chain!r}")
     _keys(section, where, REQUIRED[chain], OPTIONAL[chain])
-    key = "vehicles" if chain == "goods" else "class"
-    names = section[key] if chain == "goods" else [section[key]]
-    if not isinstance(names, list) or not names or not set(names) <= set(classes) or len(set(names)) < len(names):
-        raise ValueError(f"{where}.{key}: expected {', '.join(classes)}, got {section[key]!r}")
-    if len(names) > MAX_CLASSES:
-        raise ValueError(f"{where}.{key}: expected at most {MAX_CLASSES} classes")
-    for name in names:
-        if chain not in NOT_OF_FIRMS and "vehicles" not in classes[name]:
-            raise ValueError(f"classes.{name}: missing key 'vehicles', those of the firms, for {where}")
-    section["start_hours"] = _shares_of(section["start_hours"], f"{where}.start_hours", set(range(24)), "clock hour")
-    section["stop_minutes"] = _number(section["stop_minutes"], f"{where}.stop_minutes")
-    if section["stop_minutes"] == 0:
-        raise ValueError(f"{where}.stop_minutes: expected a number above 0")
-    section["max_hours"] = _number(section.get("max_hours", MAX_HOURS), f"{where}.max_hours")
+    if chain != "on_demand":
+        key = "vehicles" if chain == "goods" else "class"
+        given = section[key]
+        names = given if chain == "goods" else list(given) if chain == "gig" and isinstance(given, dict) else [given]
+        known = isinstance(names, list) and all(isinstance(name, str) and name in classes for name in names)
+        if not known or not names or len(set(names)) < len(names):
+            raise ValueError(f"{where}.{key}: expected {', '.join(classes)}, got {given!r}")
+        if len(names) > MAX_CLASSES and chain == "goods":
+            raise ValueError(f"{where}.{key}: expected at most {MAX_CLASSES} classes")
+        for name in names:
+            if chain not in NOT_OF_FIRMS and "vehicles" not in classes[name]:
+                raise ValueError(f"classes.{name}: missing key 'vehicles', those of the firms, for {where}")
+    for key in ("start_hours", "order_hours"):
+        if key in section:
+            section[key] = _shares_of(section[key], f"{where}.{key}", set(range(24)), "clock hour")
+    for key in ("stop_minutes", "max_minutes"):
+        if key in section:
+            section[key] = _number(section[key], f"{where}.{key}")
+            if section[key] == 0:
+                raise ValueError(f"{where}.{key}: expected a number above 0")
+    if chain == "gig" and isinstance(section["max_hours"], dict):  # the shares of the workers by their hours
+        section["max_hours"] = _shares_of(section["max_hours"], f"{where}.max_hours", None, "hours")
+        for hours in section["max_hours"]:
+            if _number(hours, f"{where}.max_hours") > MAX_HOURS or hours == 0:
+                raise ValueError(f"{where}.max_hours: expected hours above 0 and up to {MAX_HOURS:g}, got {hours!r}")
+    elif "max_hours" in (*REQUIRED[chain], *OPTIONAL[chain]):
+        section["max_hours"] = _number(section.get("max_hours", MAX_HOURS), f"{where}.max_hours")
+        if chain in ("services", "gig") and section["max_hours"] > MAX_HOURS:
+            raise ValueError(f"{where}.max_hours: expected at most {MAX_HOURS:g}")
     if chain == "goods" and isinstance(section["max_stops"], dict) and set(section["max_stops"]) & set(names):
         if set(section["max_stops"]) != set(names):
             raise ValueError(f"{where}.max_stops: expected one for each of {', '.join(names)}")
@@ -601,8 +648,20 @@ def _check_segment(section: dict, where: str, classes: dict[str, dict]) -> None:
         workers["time"] = _number(workers["time"], f"{where}.workers.time", -math.inf)
         if "where" in workers:
             _keys(workers["where"], f"{where}.workers.where")
+        if isinstance(section["class"], dict):
+            for name, of in section["class"].items():
+                _keys(of, f"{where}.class.{name}", ("share",), ("where",))
+                if "where" in of:
+                    _keys(of["where"], f"{where}.class.{name}.where")
+            shares = {name: of["share"] for name, of in section["class"].items()}
+            for name, share in _shares_of(shares, f"{where}.class", None, "class").items():
+                section["class"][name]["share"] = share
         if "electric" in section:
+            if len(gig_classes(section)) > 1:
+                raise ValueError(f"{where}.electric: with several classes, each has the electric share of its class")
             section["electric"] = _electric(section["electric"], f"{where}.electric")
+    elif chain == "on_demand":
+        _check_orders(section, where)
     elif chain == "parcels":
         parcels = _keys(section["parcels"], f"{where}.parcels", (), SOURCES)
         _check_sources(parcels, f"{where}.parcels")
@@ -612,8 +671,6 @@ def _check_segment(section: dict, where: str, classes: dict[str, dict]) -> None:
     else:
         _check_customers(section["customers"], f"{where}.customers")
         _rates(section, "goes_out", where)
-        if section["max_hours"] > MAX_HOURS:
-            raise ValueError(f"{where}.max_hours: expected at most {MAX_HOURS:g}")
         go_on = _keys(section["go_on"], f"{where}.go_on", ("constant",), ("hours",))
         for key in go_on:
             go_on[key] = _number(go_on[key], f"{where}.go_on.{key}", -math.inf)
@@ -624,13 +681,46 @@ def _check_segment(section: dict, where: str, classes: dict[str, dict]) -> None:
                 home[key] = _number(home[key], f"{where}.driver_home.{key}")
 
 
+def _check_orders(section: dict, where: str) -> None:
+    orders = _keys(section["orders"], f"{where}.orders", (), SOURCES)
+    pickups = _keys(section["pickups"], f"{where}.pickups", ("time",), SOURCES)
+    _check_sources(orders, f"{where}.orders")
+    _check_sources(pickups, f"{where}.pickups")
+    pickups["time"] = _number(pickups["time"], f"{where}.pickups.time", -math.inf)
+    section["pickup_minutes"] = _number(section["pickup_minutes"], f"{where}.pickup_minutes")
+    if section["pickup_minutes"] >= section["max_minutes"]:
+        raise ValueError(f"{where}.pickup_minutes: expected less than max_minutes")
+
+
+def gig_classes(section: dict) -> dict[str, dict]:
+    """The classes of the workers of a gig segment, each with its `share` of them and, if any, conditions `where`"""
+    of = section["class"]
+    return of if isinstance(of, dict) else {of: {"share": 1.0}}
+
+
+def works_for(section: dict) -> list[str]:
+    """The segments that the workers of a gig segment work for"""
+    of = section["works_for"]
+    return of if isinstance(of, list) else [of]
+
+
 def _check_employer(section: dict, where: str, segments: dict[str, dict]) -> None:
-    # The parcels that gig workers bring a part of, and their carriers, all of them unless it names some
-    parcels = {name: of["carriers"] for name, of in segments.items() if of["chain"] == "parcels"}
-    if section["works_for"] not in parcels:
-        known = ", ".join(parcels) or "a segment of parcels, and there is none"
-        raise ValueError(f"{where}.works_for: expected {known}, got {section['works_for']!r}")
-    carriers = parcels[section["works_for"]]
+    # A segment of parcels at most, with its carriers, all of them unless it names some, and any of orders
+    names = works_for(section)
+    known = [name for name, of in segments.items() if of["chain"] in ("parcels", "on_demand")]
+    if not names or not all(name in known for name in names) or len(set(names)) < len(names):
+        expected = ", ".join(known) or "a segment of parcels or orders, and there is none"
+        raise ValueError(f"{where}.works_for: expected {expected}, got {section['works_for']!r}")
+    parcels = [name for name in names if segments[name]["chain"] == "parcels"]
+    if len(parcels) > 1:
+        raise ValueError(f"{where}.works_for: expected at most one segment of parcels, got {', '.join(parcels)}")
+    if not parcels:
+        if found := [key for key in OF_PARCELS if key in section]:
+            raise ValueError(f"{where}.{found[0]}: only for gig workers who bring parcels")
+        return
+    if missing := [key for key in ("max_stops", "stop_minutes") if key not in section]:
+        raise ValueError(f"{where}: missing key {missing[0]!r}")
+    carriers = segments[parcels[0]]["carriers"]
     chosen = section.setdefault("carriers", list(carriers))
     if not isinstance(chosen, list) or not chosen or not set(chosen) <= set(carriers):
         raise ValueError(f"{where}.carriers: expected some of {', '.join(carriers)}, got {chosen!r}")

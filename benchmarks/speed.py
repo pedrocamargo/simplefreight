@@ -1,7 +1,8 @@
 """Time and memory of a day by size of the city, chain and number of threads, on the made-up region of the tests
 
-    python benchmarks/speed.py             # about twenty minutes, on an idle computer
+    python benchmarks/speed.py             # about half an hour, on an idle computer
     python benchmarks/speed.py --smoke     # small cities, to try the script
+    taskset -c 0-11 python benchmarks/speed.py    # on Linux, with some of the threads: those of the fast cores
 
 Each case runs in a process of its own, once other programs use less than 10% of the CPU, or after two minutes. A time
 is the median of five runs. Memory is the highest working set from the time that the skims are in, sampled every 10 ms.
@@ -27,12 +28,14 @@ import psutil
 import yaml
 
 sys.path.append(str(Path(__file__).parents[1] / "tests"))
-from region import CLASSES, GIG, PARCELS, SEGMENTS, set_skims, write_region
+from region import CLASSES, GIG, ON_DEMAND, PARCELS, RIDERS, SEGMENTS, set_skims, write_region
 
 from simplefreight import FreightModel
 
 ROOT = Path(__file__).parents[1]
-ALL = psutil.cpu_count() or 1
+ALL = (
+    len(psutil.Process().cpu_affinity() or [0]) if hasattr(psutil.Process, "cpu_affinity") else psutil.cpu_count() or 1
+)
 GRIDS: dict[
     str, Any
 ] = {  # zones and firms: of the cities by size, of those with more firms in the same zones, and for the threads
@@ -74,10 +77,14 @@ def measure(settings: Path, scratch: str) -> dict:
     out = {"lists": time.perf_counter() - start}
     set_skims(model)
     memory, sections = Memory(), dict(model.settings.segments)
+    # The name of each time: that of its chain, and on_demand for the gig workers who bring the orders
+    chains = {name: "on_demand" if name == "riders" else section["chain"] for name, section in sections.items()}
     for name, section in sections.items():
-        with_it = [section.get("works_for", name), name]  # gig workers with the parcels that they bring a part of
+        if section["chain"] == "on_demand":
+            continue
+        with_it = [section["works_for"], name] if "works_for" in section else [name]  # with what gig workers bring
         model.settings.segments = {of: sections[of] for of in with_it}
-        out[section["chain"]] = seconds(model.run)
+        out[chains[name]] = seconds(model.run)
     model.settings.segments = sections
     out["day"] = seconds(model.run)
     out["matrices"] = seconds(lambda: [model.trip_matrices(period.name) for period in model.periods])
@@ -89,7 +96,7 @@ def measure(settings: Path, scratch: str) -> dict:
         "tours": len(tours),
         "stops": int(tours["stops"].sum()),
     }
-    out["stops_by_chain"] = {sections[of]["chain"]: int(n) for of, n in tours.groupby("segment")["stops"].sum().items()}
+    out["stops_by_chain"] = {chains[of]: int(n) for of, n in tours.groupby("segment")["stops"].sum().items()}
     zones, vehicles = model.zone_ids[::10].tolist(), list(model.settings.classes)
     model.settings.bans = {"tenth": {"zones": zones, "vehicles": vehicles, "fuel": "combustion"}}
     out["banned"] = seconds(model.run)
@@ -118,11 +125,15 @@ def computer() -> dict:
 
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
             name = winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+    elif (cpus := Path("/proc/cpuinfo")).exists():
+        name = next(
+            line.split(":")[1].strip() for line in cpus.read_text().splitlines() if line.startswith("model name")
+        )
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout
     return {
         "Processor": name,
-        "Cores and threads": f"{psutil.cpu_count(logical=False)} and {ALL}",
-        "Memory": f"{psutil.virtual_memory().total / 1e9:.0f} GB",
+        "Threads used": f"{ALL} of {psutil.cpu_count()}",
+        "Memory": f"{psutil.virtual_memory().total / 2**30:.0f} GB",
         "Operating system": platform.platform(),
         "Python and NumPy": f"{platform.python_version()} and {np.__version__}",
         "Commit": commit.strip(),
@@ -145,8 +156,11 @@ def main() -> None:
     for zones, firms in dict.fromkeys(grid["size"] + grid["firms"]):
         with tempfile.TemporaryDirectory() as folder:
             workers = {"number": firms // 125, "time": -0.1}  # they bring a fifth of the parcels
-            segments = SEGMENTS | {"parcels": PARCELS, "gig": GIG | {"workers": workers}}
-            write_region(Path(folder), zones, firms // zones, segments=segments, classes=CLASSES | {"car": {}})
+            riders = RIDERS | {"workers": {"number": firms // 8, "time": -0.1}}
+            cars = GIG | {"workers": workers}
+            segments = SEGMENTS | {"parcels": PARCELS, "gig": cars, "meals": ON_DEMAND, "riders": riders}
+            classes = CLASSES | {"car": {}, "moto": {}}
+            write_region(Path(folder), zones, firms // zones, segments=segments, classes=classes)
             for threads in [ALL, *(counts if (zones, firms) == grid["threads"] else [])]:
                 cases.append({"zones": zones, "firms": firms} | case(Path(folder), threads, 0 if args.smoke else 120))
     args.output.parent.mkdir(exist_ok=True)

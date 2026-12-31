@@ -8,7 +8,8 @@
 # ---
 
 # %% [markdown]
-# The [four chains](../concepts/index.qmd#chains) of the model, for one firm, depot or worker at a time.
+# The [chains](../concepts/index.qmd#chains) of the model, for one firm, depot or worker at a time. Orders on demand
+# have an example of their own, [meals on demand](meals.ipynb).
 
 # %%
 import shutil
@@ -131,7 +132,7 @@ for tour_id, color in zip(rounds, colors, strict=False):
 # household:
 
 # %%
-parcels = trips[trips.segment.isin(["parcels", "gig"]) & (trips.customer_id >= 0)]
+parcels = trips[(trips.demand == "parcels") & (trips.customer_id >= 0)]
 homes = parcels[parcels.customer == "household"].groupby("customer_id").size()
 table = pd.DataFrame({"households": households.groupby("persons").size()})
 table["parcels"] = homes.groupby(households.persons.reindex(homes.index)).sum()
@@ -139,7 +140,8 @@ table["for 100 households"] = (100 * table.parcels / table.households).round(1)
 table
 
 # %% [markdown]
-# The depot of each carrier that serves their zone brings them, in its vans or with the cars of its gig workers:
+# The depot of each carrier that serves their zone brings them, in its vans or with its gig workers, whose stops include
+# the orders on demand that they bring:
 
 # %%
 theirs = vehicles[vehicles.carrier.notna() & (vehicles.tours > 0)]
@@ -149,8 +151,8 @@ by_depot[["tours", "stops", "km"]].sum().round(1).join(by_depot.size().rename("v
 # %% [markdown]
 # ## A gig worker
 #
-# The [gig workers](../concepts/gig.qmd) are people of the lists who bring some of the express parcels with their own
-# cars. The settings say how many there are and who may be one:
+# The [gig workers](../concepts/gig.qmd) are people of the lists. Those of the segment `gig` bring some of the express
+# parcels with their own cars. The settings say how many there are and who may be one:
 
 # %%
 model.settings.segments["gig"]["workers"]
@@ -159,7 +161,7 @@ model.settings.segments["gig"]["workers"]
 # This is one of them, and their household:
 
 # %%
-worker = vehicles[vehicles.person_id >= 0].iloc[0]
+worker = vehicles[(vehicles.person_id >= 0) & (vehicles.assignment_class == "car")].iloc[0]
 persons.loc[[worker.person_id]].join(households, on="household_id")
 
 # %% [markdown]
@@ -179,7 +181,6 @@ pd.concat([drive.head(4), drive.tail(2)]).round(1)
 # of the gig worker.
 
 # %%
-stop_hours = {name: segment["stop_minutes"] / 60 for name, segment in model.settings.segments.items()}
 van = tours[tours.segment == "parcels"].iloc[0]
 shown = {
     "trades": [tour.tour_id],
@@ -187,6 +188,7 @@ shown = {
     "parcels": [van.tour_id],
     "gig": [own_car.tour_id],
 }
+stop_hours = {name: model.settings.segments[name]["stop_minutes"] / 60 for name in shown}
 rows = [(name, tour_id) for name, ids in shown.items() for tour_id in ids]
 fig, ax = plt.subplots(figsize=(8, 2.6), layout="constrained")
 for row, (name, tour_id) in enumerate(rows):

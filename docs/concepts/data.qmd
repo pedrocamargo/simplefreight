@@ -37,7 +37,10 @@ Jobs by place of work and industry are the base of most synthetic firms:
 | `max_growth` | none: it is 1 where you trust the number of vehicles | above 1 where you trust the deliveries more |
 | `parcels` | the carriers, or a travel survey that asks for deliveries | the national total of parcels, shared by people and jobs |
 | `carriers` | their share of the parcels in the country | the same |
-| `workers` | a gig carrier, with how many work a day and where they live | the persons with a car and little other work, and a `number` and `time` to vary |
+| `workers` of gig deliveries | a platform or carrier, with how many work a day and where they live | the persons with little other work, and a `number` and `time` to vary; with orders, a `number` with which nearly all are in time |
+| `class` and `share` of gig workers | the same, with what they ride or drive | a share of bikes to vary |
+| `orders`, `pickups`, `order_hours` | a delivery platform; a travel or consumer survey that asks for meals delivered | the national orders, shared by people; restaurants by jobs, and the hours at which people eat |
+| `max_hours` of gig workers | a platform, or a survey of app workers | few hours for most and many for some |
 | `customers`, weights | a survey with the kind of place of each stop | judgement: homes for trades and carers |
 | `time`, `time_to_end` | estimation on a survey with places | the mean trip length, as a `trip_km` target |
 | `go_on` | a survey with all the stops of a day | mean stops per tour, as a target |

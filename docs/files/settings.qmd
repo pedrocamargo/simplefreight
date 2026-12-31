@@ -75,20 +75,21 @@ section("classes", "lcv")
 | `tours_a_day` | the tours of a truck that goes out with [deliveries](../concepts/goods.qmd#trucks), on average; 1 by default | no |
 | `max_hours` | the longest day of a vehicle, all its tours included; 24 by default | no |
 | `range` | how far an electric vehicle goes in a day, in km; no limit by default | no |
+| `speed` | in km/h, for [times from distances](skims.qmd#classes), the same at all hours, as of bikes; by default the times of the skims | no |
 | `kwh_per_km`, `charger_kw` | for [charging](../concepts/policies.qmd#charging): the energy for a km, and the power of the charger | no, but both or none |
 
-A class for the vans of parcel depots or the cars of gig workers alone may be empty: `van: {}`.
+A class for the vans of parcel depots, or the vehicles of gig workers, alone may be empty: `van: {}`.
 
 ## Segments {#segments}
 
-A segment may not have the name of a class. These keys are in all of them:
+A segment may not have the name of a class. These keys are shared by segments:
 
 | Key | Meaning |
 | --- | --- |
-| `chain` | `services`, `goods`, `parcels` or `gig` |
-| `class`, or `vehicles` for goods | the vehicle class, one of `classes`; goods take a list of them |
-| `start_hours` | shares of the tours by clock hour of the start, 0 to 23; they are scaled to add up to 1 |
-| `stop_minutes` | how long each stop takes |
+| `chain` | `services`, `goods`, `parcels`, `gig` or `on_demand` |
+| `class`, or `vehicles` for goods | the vehicle class, one of `classes`; goods take a list of them, gig deliveries [one or several](#gig), and on-demand deliveries none |
+| `start_hours` | shares of the tours by clock hour of the start, 0 to 23; they are scaled to add up to 1; not in on-demand deliveries |
+| `stop_minutes` | how long each stop takes; in gig deliveries, only with parcels |
 
 ### Services {#services}
 
@@ -140,17 +141,41 @@ section("segments", "parcels")
 ```{python}
 #| output: asis
 section("segments", "gig")
+section("segments", "riders")
 ```
 
 | Key | Meaning |
 | --- | --- |
-| `works_for` | the segment of [parcels](#parcels) that the workers bring a part of |
-| `carriers`, optional | a list of [the carriers that have them](../concepts/gig.qmd#depots); by default all of that segment |
-| `depots`, optional | the zones of the depots that have them: a list of ids, or a column of the zones with 1 for these and 0 for the others |
-| `zones`, optional | where they bring parcels, given in the same way |
-| `workers` | `number`, how many work a day; `time`, the coefficient per free-flow minute between home and the depot; and, optionally, `where`, [who may work](../concepts/gig.qmd#workers): by column of the persons or households, a value, a list of values, or `{min: ..., max: ...}` with one or both |
-| `max_stops`, `max_hours` | of the tour of a worker, from leaving home, at one of the `start_hours`, to being back |
-| `electric`, optional | the share of the cars that is electric, or a column of the households with it; by default that of the class |
+| `class` | the class of the workers, or, by class, the `share` of them who have it and, optionally, a `where` of its own, on top of `workers.where` ([concept](../concepts/gig.qmd#vehicles)); the shares are scaled to add up to 1 |
+| `works_for` | the segments whose deliveries the workers bring, one name or a list: at most one of [parcels](#parcels), and any number of [on-demand deliveries](#on-demand) |
+| `zones`, optional | where the customers are of the parcels and orders that they bring: a list of zone ids, or a column of the zones with 1 for these and 0 for the others; everywhere by default |
+| `workers` | `number`, how many work a day; `time`, the coefficient per free-flow minute between home and where they start; and, optionally, `where`, [who may work](../concepts/gig.qmd#workers): by column of the persons or households, a value, a list of values, or `{min: ..., max: ...}` with one or both |
+| `max_hours` | the most hours from leaving home, at one of the `start_hours`, to being back, 24 at most: a number, or the shares of the workers by their hours |
+| `electric`, optional | the share of their vehicles that is electric, or a column of the households with it; by default that of the class. Only with a single class |
+| `max_stops` | with parcels: the most that a worker loads |
+| `carriers`, optional | with parcels: a list of [the carriers that have them](../concepts/gig.qmd#depots); by default all of that segment |
+| `depots`, optional | with parcels: the zones of the depots that have them, given as in `zones` |
+
+`max_stops`, `stop_minutes`, `carriers` and `depots` are about parcels. The first two are needed with a segment of
+parcels in `works_for`, and all four are refused without one.
+
+### On-demand deliveries {#on-demand}
+
+```{python}
+#| output: asis
+section("segments", "meals")
+```
+
+A segment of on-demand deliveries is [only a demand](../concepts/on_demand.qmd), without vehicles or workers. At least
+one [gig](#gig) segment names it in `works_for`.
+
+| Key | Meaning |
+| --- | --- |
+| `orders` | the orders a day of each [household and firm](../concepts/on_demand.qmd#orders) that gets them: `households`, by column, with `constant` for all; and `firms`, by industry, with `jobs_power` and `powers` for [their size](#powers) |
+| `order_hours` | the shares of the orders by the clock hour, 0 to 23, in which they are asked for |
+| `pickups` | [who sends them](../concepts/on_demand.qmd#pickups): weights of `firms` and `households`, given as in `orders`; and `time`, the coefficient per minute from there to the customer |
+| `pickup_minutes` | how long it takes to pick an order up |
+| `max_minutes` | the most minutes from when an order is asked for to the door |
 
 ### Customers of services {#customers}
 

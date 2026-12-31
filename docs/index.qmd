@@ -26,11 +26,14 @@ flowchart LR
   F --> G1
   V --> G2
   H --> P0["Each household<br/>and firm: the<br/>parcels it gets"] --> P1["Parcels: the<br/>carrier, and the<br/>depot that serves<br/>the zone"] --> P2["Its vans by fuel,<br/>and where each<br/>may go"] --> P3["Tours of<br/>its vans"]
-  P1 --> Q2["Gig workers, each<br/>with a car: who<br/>works, and which<br/>parcels each takes"]
+  P1 --> Q2["Gig workers, each with<br/>a vehicle: orders door<br/>to door, and parcels<br/>in between"]
   H --> Q2
   Q2 -->|parcels left| P2
   F --> P0
-  R --> P2 & Q2
+  H --> D1["On demand: the<br/>orders that each<br/>household and firm<br/>gets, and when"]
+  D1 --> D2["Who sends<br/>each order"] --> Q2
+  F --> D1
+  R --> P2 & Q2 & D2
   S3 & G3 & P3 & Q2 --> T[("Vehicles,<br/>tours, trips")]
 ```
 
@@ -41,18 +44,20 @@ in C++ with OpenMP is fast on modest computers. It is designed to work with
 
 ::: {.callout-warning}
 ## No default parameters
-simplefreight comes with no parameters. Every value on this site, those of the example model included, is made up to
-show how the model works. [Data](concepts/data.qmd) says where to get yours.
+simplefreight comes with no parameters. The settings on this site, those of the example model included, have values made up
+to show how the model works. Only the [guide to moto-couriers](examples/moto_couriers.qmd) has some from real data, São
+Paulo's goods survey of 2015–16, beside its own assumptions. [Data](concepts/data.qmd) says where to get yours.
 :::
 
-## Four chains of decisions
+## Five chains of decisions
 
 | Chain | Who decides | What, in this order |
 | --- | --- | --- |
 | [Services and trades](concepts/services.qmd) | each firm | the vehicles that it has and which are electric; which go out, and when; the next customer, a firm or a household; another one, or the end of the day |
 | [Goods deliveries](concepts/goods.qmd) | each firm and household that gets them, and then the supplier | the deliveries that each gets today; the supplier of each, a firm with a vehicle that may go there; the type of truck; the tours; how many trucks go out; when they start |
 | [Parcels](concepts/parcels.qmd) | each household and firm | the parcels that it gets today; the carrier, and the depot that serves the zone; the depot's vans and which are electric; their tours; when they start |
-| [Gig deliveries](concepts/gig.qmd) | people with a car of their own | who works, and for which depot; when each leaves home; which of the depot's parcels each takes, before the vans |
+| [Gig deliveries](concepts/gig.qmd) | people with a car, motorcycle or bike, their own or rented | who works, from where and for how long; each order in turn, directly to the door; which of a depot's parcels each takes in between, before the vans |
+| [On-demand deliveries](concepts/on_demand.qmd) | each household and firm that gets an order | the orders that each gets today, such as meals, and when; who sends each; a gig worker then brings it, from door to door |
 
 **Restrictions come before the routes.** The settings say [which types of vehicle are banned in which
 zones](files/settings.qmd#bans). That and the range of electric vehicles are known when customers and suppliers are chosen
@@ -67,8 +72,8 @@ segmented](concepts/index.qmd#segmentation).
 
 Use simplefreight when you want
 
-- the vehicles of trades, services, goods deliveries and parcels in a city's traffic, those of gig workers included, by
-  class and time of day;
+- the vehicles of trades, services, goods deliveries, parcels and meals in a city's traffic, those of gig workers
+  included, by class and time of day;
 - to know who makes the trips: results by industry and size of firm, by household, by type of vehicle and fuel;
 - policies by zone: truck bans, delivery windows, zones for electric vehicles only and cordon charges;
 - the electrification of fleets, with their range and the energy that they charge, by zone and hour;
@@ -90,7 +95,7 @@ didn't. What it adds is who drives, for whom, and what they do when something ch
 | Full microsimulation | Every vehicle and every stop of the day, with its time, place and customer |
 | Reproducible, with little noise | Every random draw [belongs to a firm, vehicle or household](concepts/keyed-draws.qmd): never stored, never redrawn |
 | Skims in, trips out | The model is a Python object, [](`~simplefreight.FreightModel`): skims go in as AequilibraE matrices, and trip matrices come out the same way |
-| Scale | 4,000 zones, 400,000 firms and 2 million households in 3 seconds and 2.5 GB, with 4 threads ([Performance](concepts/performance.qmd)) |
+| Scale | 4,000 zones, 400,000 firms and 2 million households in 5 seconds and 4 GB, with 4 threads ([Performance](concepts/performance.qmd)) |
 | Easy to set up | One [settings file](files/settings.qmd), the two lists and a table of [zones](files/zones.qmd); [calibration](concepts/calibration.qmd) to totals and traffic counts is built in |
 
 ## Installation

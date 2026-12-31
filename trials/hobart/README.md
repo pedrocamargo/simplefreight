@@ -1,5 +1,8 @@
 # Trial: the commercial vehicles of a whole model, Hobart
 
+**The model copies of this trial, `work/model_copy` and `work/first_runs`, were deleted on 31 December 2026.** The model is `Models/hobart_07`; a script that reads a copy
+needs a new one. Small results of its runs are in `work/run_results`.
+
 Vans, rigid and articulated trucks by the package in place of the trip rates and gravity model of the Quick Response Freight
 Manual, inside the Hobart model of simpletour, which assigns them with all other traffic in each iteration. Its base year is
 2021, with a scenario for 2025. No bans, no charges and no gig deliveries, as Hobart has none.

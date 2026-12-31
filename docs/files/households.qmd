@@ -12,10 +12,10 @@ A `.csv` or `.parquet` file, named by `households` in the [settings](settings.qm
 | --- | --- |
 | `household_id` | a whole number that is not repeated |
 | `home_zone_id` | a zone of the [zones](zones.qmd) |
-| any others | what the settings name: numeric for `customers`, `receives` and `parcels`, such as people or income, and of any kind for [gig workers](../concepts/gig.qmd#workers) |
+| any others | what the settings name: numeric for `customers`, `receives`, `parcels`, `orders` and `pickups`, such as people or income, and of any kind for [gig workers](../concepts/gig.qmd#workers) |
 
-It is needed by segments with households among their customers, deliveries or parcels, by drivers' homes, and by [gig
-deliveries](../concepts/gig.qmd).
+It is needed by segments with households among their customers, deliveries or parcels, by drivers' homes, and by
+[gig](../concepts/gig.qmd) and [on-demand](../concepts/on_demand.qmd) deliveries.
 
 These are the names of [simpletour](https://pedrocamargo.github.io/simpletour/), whose file can be read as it is. If it
 lacks a column that you want, such as the number of people, count it from the persons and add it.

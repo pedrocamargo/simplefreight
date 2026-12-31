@@ -69,8 +69,8 @@ model.totals().round(1)
 # %% [markdown]
 # ## Vehicles, tours and trips
 #
-# A row per vehicle, with the firm that has it. Vans of parcel depots have no firm, but a carrier, and the cars of gig
-# workers have the person and household too:
+# A row per vehicle, with the firm that has it. Vans of parcel depots have no firm, but a carrier, and the vehicles of
+# gig workers have the person and household too:
 
 # %%
 vehicles = model.vehicles
@@ -108,7 +108,14 @@ tours.groupby([tours.firm_id.map(firms.industry), "segment"], observed=True).km.
 # Trips by the hour that they start in:
 
 # %%
-colors = {"trades": "#257de0", "deliveries": "#f47230", "parcels": "#00b894", "care": "#8a5a00", "gig": "#7c4dbd"}
+colors = {
+    "trades": "#257de0",
+    "deliveries": "#f47230",
+    "parcels": "#00b894",
+    "care": "#8a5a00",
+    "gig": "#7c4dbd",
+    "riders": "#e87ba4",
+}
 hourly = model.trips.groupby(["hour", "segment"], observed=True).weight.sum().unstack(fill_value=0)
 fig, ax = plt.subplots(figsize=(8, 3.5), layout="constrained")
 hourly = hourly.reindex(index=range(24), columns=list(colors), fill_value=0)
@@ -129,11 +136,13 @@ sorted(path.name for folder in ("demand_results", "matrices") for path in (root 
 # %% [markdown]
 # ## Vehicles on each road
 #
-# The vehicles by link, class and direction are in the project's results database, as `freight_<period>`.
+# The vehicles by link, class and direction are in the project's results database, as `freight_<period>`. E-bikes aren't
+# on this map, as they take no room of the cars.
 
 # %%
 flows = [project.results.get_results(f"freight_{period.name}").set_index("link_id") for period in model.periods]
-daily = sum(frame[[f"{name}_tot" for name in model.settings.classes]].sum(axis=1) for frame in flows)
+motor = [name for name, section in model.settings.classes.items() if "speed" not in section]  # those assigned
+daily = sum(frame[[f"{name}_tot" for name in motor]].sum(axis=1) for frame in flows)
 links = project.tables.links.data.set_index("link_id")
 project.close()
 

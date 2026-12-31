@@ -103,7 +103,7 @@ model.totals().round(1)
 
 # %%
 vehicles = model.vehicles
-vans = vehicles[(vehicles.firm_id < 0) & (vehicles.household_id < 0)]  # not those of firms or gig workers
+vans = vehicles[(vehicles.firm_id < 0) & (vehicles.household_id < 0)]  # not those of firms or workers
 by_depot = vans.groupby(["carrier", "base_zone_id"], observed=True)
 by_depot.agg(vans=("vehicle_id", "size"), stops=("stops", "sum"), km=("km", "sum"), electric=("electric", "sum")).round(
     1

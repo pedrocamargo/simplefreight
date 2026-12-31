@@ -1,6 +1,7 @@
 # distutils: language = c++
 # cython: language_level=3, boundscheck=False, wraparound=False
-"""The compiled kernels: keyed draws (rng.hpp), tours (tours.hpp) and the places of depots (depots.hpp)."""
+"""The compiled kernels: keyed draws (rng.hpp), tours (tours.hpp), gig workers (workers.hpp, on_demand.hpp and gig.hpp)
+and depots."""
 
 import numpy as np
 
@@ -159,25 +160,99 @@ cdef extern from "tours.hpp" namespace "simplefreight" nogil:
     vector[OwnerPlan] c_plan "simplefreight::plan"(const Planned& d, const Owners& owners)
     vector[Crewed] c_crew "simplefreight::crew"(const Roads& roads, const Tours& tours, const Fleet& fleet)
 
-cdef extern from "gig.hpp" namespace "simplefreight" nogil:
-    cdef struct Gig:
+cdef extern from "workers.hpp" namespace "simplefreight" nogil:
+    cdef struct People:
+        int64_t n
+        const int64_t* household
+        const double* draw
+        int64_t n_households
+        const int32_t* zone
+        const uint8_t* electric
+        uint8_t* at_home
+
+    cdef struct Jobs:
         Roads roads
         const float* free_flow
-        int32_t max_stops
+        const float* longest
+        const uint8_t* starts
+        double time_coef
         double stop_minutes
         double max_minutes
         double range
+        int64_t n_depots
+        const int32_t* depot
+        const int64_t* wanted
+
+    cdef struct Hired:
+        vector[int64_t] person
+        vector[int64_t] depot
+
+    Hired c_hire "simplefreight::hire"(const Jobs& j, const People& p)
+
+cdef extern from "on_demand.hpp" namespace "simplefreight" nogil:
+    cdef struct Kind:
+        Roads roads
+        const float* free_flow
+        const float* longest
+        double range
+
+    cdef struct Workers:
+        const Kind* kinds
+        int64_t n_kinds
+        int64_t n
+        const int32_t* kind
         const int32_t* home
+        const int32_t* place
         const uint8_t* electric
         const double* start
+        const double* max_minutes
+
+    cdef struct Orders:
+        int64_t n
+        # From is a word of Python
+        const int32_t* origin "from"
+        const int32_t* to
+        const double* call
+        const double* pickup_minutes
+        const double* stop_minutes
+        const double* max_minutes
+
+    cdef struct Assigned:
+        vector[int32_t] worker
+        vector[int32_t] order
+        vector[double] arrive
+        vector[uint8_t] done
+
+    Assigned c_dispatch "simplefreight::dispatch"(const Workers& workers, const Orders& orders)
+
+    void origins(const Roads& r, const double* size, double coef, double longest, const uint64_t* alt, int64_t n,
+                 const int8_t* period, const int32_t* to, const uint64_t* key, int32_t* zone)
+
+cdef extern from "gig.hpp" namespace "simplefreight" nogil:
+    cdef struct Gig:
+        Workers workers
+        Orders orders
+        const int64_t* first
+        const int32_t* order
+        const double* arrive
+        bint stay
+        int32_t max_stops
+        double stop_minutes
+        int64_t n_depots
         const int32_t* depot
-        const int64_t* workers
+        const int64_t* starts
         const int64_t* cells
         const int32_t* zone
         const uint8_t* only
         int32_t* left
 
-    vector[Trip] c_gig "simplefreight::gig"(const Gig& g, int64_t n_depots)
+    cdef struct Days:
+        vector[Trip] trips
+        vector[int32_t] order
+        vector[uint8_t] what
+        vector[int32_t] loaded
+
+    Days c_gig "simplefreight::gig"(const Gig& g)
 
 cdef extern from "depots.hpp" namespace "simplefreight" nogil:
     vector[int32_t] c_locate "simplefreight::locate"(int64_t n_zones, const float* time, const double* parcels,
@@ -473,27 +548,137 @@ def crew(tours, fleet, roads, double range_km, double max_minutes):
     )
 
 
-def gig(workers, depots, roads, const float[:, ::1] free_flow, int max_stops, double stop_minutes, double max_minutes,
-        double range_km):
-    """The trips of gig workers, who take stops of their depot in turn, as (tour, origin, destination, departure)
+def hire(people, depots, roads, const float[:, ::1] free_flow, const float[:, ::1] longest,
+         const uint8_t[::1] starts, double time_coef, double stop_minutes, double max_minutes, double range_km):
+    """The rows of the people who work and, for each, the row of the depot, in order of depot and of who comes first
 
-    `workers` has the zone of their `home`, whether their car is `electric` and their `start`, in order of depot.
-    `depots` has the `depot`, a zone, the first of its `workers` and of its `cells` and, by cell, a zone with stops,
-    `zone`, whether `only` workers may go there, and the stops `left`, which lose those taken. The tour of a trip is the
-    row of the worker.
+    `people` has the `household` and `draw` of each and, by household, the `zone`, whether its vehicle is `electric`,
+    and whether it is `at_home`, which is false once one of them works. `depots` has the `zone` of each and the workers
+    `wanted`. `starts` tells in which periods they may start.
     """
-    cdef const int32_t[::1] home = workers.home, depot = depots.depot, zone = depots.zone
-    cdef const uint8_t[::1] electric = workers.electric, only = depots.only
-    cdef const double[::1] start = workers.start
-    cdef const int64_t[::1] first = depots.workers, cells = depots.cells
-    cdef int32_t[::1] left = depots.left
+    cdef const int64_t[::1] household = people.household, wanted = depots.wanted
+    cdef const double[::1] draw = people.draw
+    cdef const int32_t[::1] zone = people.zone, depot = depots.zone
+    cdef const uint8_t[::1] electric = people.electric
+    cdef uint8_t[::1] at_home = people.at_home
     cdef vector[floats] time, distance
-    cdef Gig g = Gig(_roads(roads, time, distance), &free_flow[0, 0], max_stops, stop_minutes, max_minutes, range_km,
-                     &home[0], &electric[0], &start[0], &depot[0], &first[0], &cells[0], &zone[0], &only[0], &left[0])
-    cdef vector[Trip] trips
+    cdef Hired found
+    if household.shape[0] and depot.shape[0]:
+        found = c_hire(
+            Jobs(_roads(roads, time, distance), &free_flow[0, 0], &longest[0, 0], &starts[0], time_coef, stop_minutes,
+                 max_minutes, range_km, depot.shape[0], &depot[0], &wanted[0]),
+            People(household.shape[0], &household[0], &draw[0], zone.shape[0], &zone[0], &electric[0], &at_home[0]),
+        )
+    return (
+        _array(found.person.data(), found.person.size(), np.int64),
+        _array(found.depot.data(), found.depot.size(), np.int64),
+    )
+
+
+def pickups(roads, const double[:, ::1] size, double time_coef, double max_minutes, const uint64_t[::1] alt,
+            const int8_t[::1] period, const int32_t[::1] to, const uint64_t[::1] key):
+    """int32[n] zone where each order is picked up, by `size` in its period and the time from there, -1 without any
+
+    It takes at most `max_minutes` from there. Orders are sorted by `period` and zone, `to`.
+    """
+    out = np.empty(key.shape[0], np.int32)
+    cdef int32_t[::1] zone = out
+    cdef vector[floats] time, distance
+    cdef Roads r = _roads(roads, time, distance)
+    if key.shape[0]:
+        with nogil:
+            origins(r, &size[0, 0], time_coef, max_minutes, &alt[0], key.shape[0], &period[0], &to[0], &key[0],
+                    &zone[0])
+    return out
+
+
+cdef Workers _workers(workers, kinds, vector[floats]& matrices, vector[Kind]& found):
+    """The workers, and in `found` their kinds of vehicle, from the `time`, `distance`, `closed` and `period_of_hour`
+    of each, as those of `_roads`, its `free_flow` and `longest` times and km, and its `range`"""
+    cdef const uint8_t[:, :, ::1] closed
+    cdef const int8_t[::1] period_of_hour
+    cdef const float[:, ::1] free_flow, longest
+    cdef const int32_t[::1] kind = workers.kind, home = workers.home, place = workers.place
+    cdef const uint8_t[::1] electric = workers.electric
+    cdef const double[::1] start = workers.start, max_minutes = workers.max_minutes
+    cdef size_t at = 0, periods
+    for of in kinds:
+        for matrix in _pointers([*of.time, *of.distance]):
+            matrices.push_back(matrix)
+    for of in kinds:
+        closed, period_of_hour = of.closed, of.period_of_hour
+        free_flow, longest, periods = of.free_flow, of.longest, len(of.time)
+        found.push_back(Kind(
+            Roads(closed.shape[2], periods, &matrices[at], &matrices[at + periods], &closed[0, 0, 0],
+                  &period_of_hour[0]),
+            &free_flow[0, 0], &longest[0, 0], of.range,
+        ))
+        at += 2 * periods
+    return Workers(found.data(), found.size(), home.shape[0], &kind[0], &home[0], &place[0], &electric[0], &start[0],
+                   &max_minutes[0])
+
+
+cdef Orders _orders(orders):
+    cdef const int32_t[::1] origin = orders.origin, to = orders.to
+    cdef const double[::1] call = orders.call, pickup = orders.pickup_minutes, stop = orders.stop_minutes
+    cdef const double[::1] longest = orders.max_minutes
+    return Orders(to.shape[0], &origin[0], &to[0], &call[0], &pickup[0], &stop[0], &longest[0])
+
+
+def dispatch(workers, orders, kinds):
+    """The worker, order and arrival at the pick-up of each order that one takes, in the order in which they are given
+    out, and whether each order is taken
+
+    `workers` has, by worker, the position of its `kind` of vehicle, the zone of its `home` and the `place` that it goes
+    to first, whether it is `electric`, when it leaves home, `start`, and the `max_minutes` until it is back. `orders`
+    has the zone `origin` of each, the zone `to`, when it asks for a worker, `call`, in this order, its
+    `pickup_minutes` and `stop_minutes`, and the `max_minutes` from the call to the door. See `_workers` for `kinds`.
+    """
+    cdef vector[floats] matrices
+    cdef vector[Kind] found
+    cdef Workers who = _workers(workers, kinds, matrices, found)
+    cdef Orders what = _orders(orders)
+    cdef Assigned out
     with nogil:
-        trips = c_gig(g, depot.shape[0])
-    return _trips(trips)
+        out = c_dispatch(who, what)
+    return (
+        _array(out.worker.data(), out.worker.size(), np.int32),
+        _array(out.order.data(), out.order.size(), np.int32),
+        _array(out.arrive.data(), out.arrive.size(), np.float64),
+        _array(out.done.data(), out.done.size(), bool),
+    )
+
+
+def gig(workers, orders, taken, depots, kinds, bint stay, int max_stops, double stop_minutes):
+    """The days of gig workers: the orders that they took, and in between parcels of depots, taken in turn
+
+    Returns the trips as (tour, origin, destination, departure), by worker, whose row is the tour; for each the order,
+    -1 for none, and what it is for, 0 nobody, 1 a parcel, 2 the pick-up of the order and 3 its door; and by worker the
+    depot that gave it parcels, -1 for none. See `dispatch` for `workers`, `orders` and `kinds`. `taken` has the
+    `first` order of each worker and, by order taken, the `order` and when the worker would `arrive` at its pick-up.
+    `depots` has the zone of each, `depot`, the first of its workers, `starts`, who are those in order of depot who
+    start there, and of its `cells` and, by cell, a zone with stops, `zone`, whether `only` workers may go there, and
+    the stops `left`, which lose those taken. With `stay`, workers stay until the end of their hours.
+    """
+    cdef const int64_t[::1] first = taken.first, starts = depots.starts, cells = depots.cells
+    cdef const int32_t[::1] order = taken.order, depot = depots.depot, zone = depots.zone
+    cdef const double[::1] arrive = taken.arrive
+    cdef const uint8_t[::1] only = depots.only
+    cdef int32_t[::1] left = depots.left
+    cdef vector[floats] matrices
+    cdef vector[Kind] found
+    cdef Workers who = _workers(workers, kinds, matrices, found)
+    cdef Gig g = Gig(who, _orders(orders), &first[0], &order[0], &arrive[0], stay, max_stops, stop_minutes,
+                     depot.shape[0], &depot[0], &starts[0], &cells[0], &zone[0], &only[0], &left[0])
+    cdef Days out
+    with nogil:
+        out = c_gig(g)
+    return (
+        _trips(out.trips),
+        _array(out.order.data(), out.order.size(), np.int32),
+        _array(out.what.data(), out.what.size(), np.uint8),
+        _array(out.loaded.data(), out.loaded.size(), np.int32),
+    )
 
 
 cdef _undone(const vector[Undone]& stops):

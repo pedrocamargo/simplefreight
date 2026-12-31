@@ -124,6 +124,34 @@ def test_start_hours_of_trucks_with_several_tours(make_model):
     assert np.abs(km_shares(model, "rigid") - goal).max() < min(0.02, before / 3)
 
 
+def all_day(make_model, hours, **bans):
+    model = make_model(firms_a_zone=200, **bans)
+    model.settings.segments["deliveries"] |= {"start_hours": dict(enumerate(hours)), "stop_minutes": 40}
+    model.run()
+    return model
+
+
+def test_start_hours_where_bans_choose_them_for_some(make_model):
+    bans = {"bans": ban([100, 200, 300], ["rigid"], periods=["am", "midday"])}
+    hour = np.arange(24)
+    goal = km_shares(all_day(make_model, 0.01 + np.exp(-((hour - 9) ** 2) / 8), **bans), "rigid")
+    model = all_day(make_model, np.ones(24), **bans)
+    assert np.abs(km_shares(model, "rigid") - goal).max() > 0.1
+    rows = [("km_share", "rigid", period, share) for period, share in goal.items()]
+    model.calibrate(pd.DataFrame(rows, columns=["measure", "group", "period", "target"]))
+    assert km_shares(model, "rigid").to_numpy() == pytest.approx(goal.to_numpy(), abs=0.015)
+
+
+def test_start_hours_stay_smooth_with_a_profile_out_of_reach(make_model):
+    # Trucks of the closed zones drive at night, however few the profile wants there
+    model = all_day(make_model, np.ones(24), bans=ban([100, 200, 300], ["rigid"], periods=["am", "midday", "pm"]))
+    goal = {"night": 0.13, "am": 0.2, "midday": 0.47, "pm": 0.2}
+    rows = [("km_share", "rigid", period, share) for period, share in goal.items()]
+    model.calibrate(pd.DataFrame(rows, columns=["measure", "group", "period", "target"]))
+    assert km_shares(model, "rigid").to_dict() == pytest.approx(goal, abs=0.1)
+    assert max(model.settings.segments["deliveries"]["start_hours"].values()) < 0.4
+
+
 def test_a_profile_out_of_reach_is_reported(model, caplog):
     rows = [("km_share", "trades", period, float(period == "pm")) for period in ("night", "am", "midday", "pm")]
     model.calibrate(pd.DataFrame(rows, columns=["measure", "group", "period", "target"]))
@@ -307,7 +335,7 @@ def test_the_power_of_floor_area_is_recovered(make_model, reopen):
         (("vehicle_days", "trades", "construction", 5), "depend on the industry alone"),
         (("vehicle_days", "deliveries", "retail", None), "a segment of services"),
         (("vehicles", "lcv", "farming", None), "no firm is of industry"),
-        (("stops", "lcv", "retail", None), "a segment of goods or parcels"),
+        (("stops", "lcv", "retail", None), "a segment of goods, parcels or orders"),
     ],
 )
 def test_targets_by_industry_that_no_rate_has_are_refused(model, row, message):

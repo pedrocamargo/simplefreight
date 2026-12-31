@@ -277,6 +277,20 @@ def test_calibration_gives_the_shares_of_tours_by_stops(make):
         model.calibrate(targets.assign(stops=[2, 3, 4]))
 
 
+def test_a_target_out_of_reach_leaves_the_others_met(make, caplog):
+    model = make(max_stops=SHARES, rigid={"vehicles": {"wholesale": 2, "retail": 0.3}})
+    model.settings.segments["deliveries"]["suppliers"]["time"] = -0.001  # trips are as long as they get
+    columns = ["measure", "group", "stops", "target"]
+    rows: list[tuple] = [("trip_km", "deliveries", None, 100), ("stops", "deliveries", None, 9_000)]
+    rows += [("stops_share", "deliveries", first, share) for first, share in {1: 0.3, 2: 0.3, 4: 0.4}.items()]
+    report = model.calibrate(pd.DataFrame(rows, columns=columns), tolerance=0.02)
+    final = report.set_index("measure")["final"]
+    assert final["trip_km"] < 20 and "it misses trip_km of deliveries by" in caplog.text
+    assert final["stops"] == pytest.approx(9_000, rel=0.02)
+    assert final["stops_share"].to_numpy() == pytest.approx([0.3, 0.3, 0.4], abs=0.02)
+    assert model.totals("segment").loc["deliveries", "trip_km"] == final["trip_km"]
+
+
 def test_calibration_sets_what_is_received_and_the_trucks_that_go_out(make):
     model = make(rigid={"vehicles": {"wholesale": 2}, "tours_a_day": 1.2}, max_stops=5, max_hours=5)
     model.run()

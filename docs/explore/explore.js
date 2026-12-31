@@ -271,7 +271,8 @@ function show() {
   const segment = model.segments[node];
   const isClass = node in model.classes;
   const about = segment ? `../concepts/${segment.chain}.html` : isClass ? DOCS.settings : DOCS[node];
-  const kind = segment ? ` <small>segment of ${segment.chain}, class ${escape(segment.class)}</small>` : isClass ? " <small>vehicle class</small>" : "";
+  const of = segment?.class ? `, class ${escape(segment.class)}` : ""; // orders on demand have none
+  const kind = segment ? ` <small>segment of ${segment.chain.replace("_", " ")}${of}</small>` : isClass ? " <small>vehicle class</small>" : "";
   detail.innerHTML = `<header class="step-head"><h2>${escape(model.titles[node])}${kind}</h2><a href="${about}" target="_blank">About ${segment ? "this chain" : isClass ? "classes" : "this file"}</a></header>
     ${warningList(warningsOf(node), node)}<div id="explore-vehicle"></div><div id="explore-tables"></div>`;
   if (segment) drawVehicle(detail.querySelector("#explore-vehicle"), node, segment, saved);

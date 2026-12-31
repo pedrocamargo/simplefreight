@@ -10,7 +10,18 @@ import numpy as np
 
 import simplefreight._engine as _engine
 from simplefreight._fleets import Vehicles, evenly, firm_vehicles, more_vehicles, numbers, out_today, rounded
-from simplefreight._settings import MAX_HOURS, Candidates, Inputs, Settings, most_stops, segment_key
+from simplefreight._settings import (
+    MAX_HOURS,
+    Candidates,
+    Households,
+    Inputs,
+    Settings,
+    _List,
+    gig_classes,
+    most_stops,
+    segment_key,
+    works_for,
+)
 from simplefreight._skims import Skims
 
 # Step ids of the keyed draws, along with those of tours.hpp, from 101, and _fleets.py, 7 to 12 and 20 to 26. Never
@@ -18,9 +29,11 @@ from simplefreight._skims import Skims
 COUNT, START, HOME_SHARE, HOME, VEHICLE, REPLICATION = range(1, 7)
 KIND, CUSTOMER, VAN, VAN_DEPOT, MAX_STOPS, DELIVERY, TRUCKS = range(13, 20)
 WORKER, CAR, WORKERS = 22, 23, 27
+ORDER, PICKUP, SHIFT = range(28, 31)
 MINUTE = 24  # the alternative of the minute of a start, after the 24 hours
 CUSTOMERS = ("firm", "household")
 REASONS = ("banned", "range", "vehicles", "far")  # in the order of Reason in tours.hpp
+PARCEL, PICKUP_TRIP, DOOR = range(1, 4)  # of What in gig.hpp, what a trip of a gig worker is for
 ROUNDS = 20  # in which deliveries whose supplier has no time for them look for another
 GROWTH_STEP = 0.05  # the least that a fleet that is too small grows by, doubled each time that this isn't enough
 MOST_GROWTH = 2.0  # times that it grows in one go
@@ -33,13 +46,13 @@ class Day:
     # By vehicle
     vehicle_class: np.ndarray
     base: np.ndarray
-    firm: np.ndarray  # -1 for those of depots and gig workers
+    firm: np.ndarray  # -1 for those of depots and workers
     household: np.ndarray  # that of a gig worker, -1 for the others
     person: np.ndarray  # the worker, -1 for the others or without a list of persons
-    carrier: np.ndarray  # that of a depot or worker, -1 for those of firms
+    carrier: np.ndarray  # that of a depot, or of where a gig worker starts or loads, -1 for the others
     number: np.ndarray  # among those of the firm or depot, from 1
     electric: np.ndarray
-    added: np.ndarray  # those that firms have only because the others were too few
+    added: np.ndarray  # those that there are only because the others were too few
     # By tour, in order of segment, vehicle and start
     segment: np.ndarray
     vehicle: np.ndarray
@@ -47,7 +60,7 @@ class Day:
     end_zone: np.ndarray
     start: np.ndarray  # minutes
     end: np.ndarray
-    stops: np.ndarray
+    stops: np.ndarray  # to pick orders up not included
     km: np.ndarray
     charge: np.ndarray
     # By trip, in order of tour and time
@@ -60,9 +73,12 @@ class Day:
     trip_km: np.ndarray
     kind: np.ndarray  # of the customer, a position in CUSTOMERS, -1 for trips to none, such as the last one
     customer: np.ndarray  # its position in the list, -1 for those
+    demand: np.ndarray  # the segment whose parcel, order, delivery or service the trip is for, -1 for those
+    pickup: np.ndarray  # whether it picks up an order, of the customer
+    waited: np.ndarray  # minutes from when an order asks for a worker until the trip brings it, NaN for the others
     # By stop that isn't made
     undone_segment: np.ndarray
-    undone_base: np.ndarray  # -1 for deliveries, that no firm brings
+    undone_base: np.ndarray  # -1 for deliveries and orders, that no firm or worker brings
     undone_firm: np.ndarray
     undone_zone: np.ndarray
     undone_kind: np.ndarray
@@ -83,6 +99,9 @@ class _Work:
     kind: np.ndarray
     customer: np.ndarray
     undone: list[np.ndarray]  # those of `Day`, in its order
+    demand: np.ndarray | None = None  # None where all trips to customers are for the segment
+    pickup: np.ndarray | None = None
+    called: np.ndarray | None = None  # when the order of each trip to a door asked for a worker, NaN for the others
 
 
 @dataclass
@@ -144,6 +163,24 @@ class _Deliveries:
 
 
 @dataclass
+class _Orders:
+    """The orders of a segment for a day, in order of when they ask for a worker"""
+
+    s: int  # the position of the segment
+    last: str  # the last gig segment that works for it, whose workers grow for those who find none
+    call: np.ndarray  # minutes
+    origin: np.ndarray  # the zone of who sends each, -1 for none
+    to: np.ndarray
+    senders: tuple[np.ndarray, np.ndarray]  # who sends each, as its kind and position
+    receivers: tuple[np.ndarray, np.ndarray]
+    pickup_minutes: float
+    stop_minutes: float
+    max_minutes: float
+    reason: np.ndarray  # why no worker can bring it, -1 for those that one may
+    done: np.ndarray  # whether a worker does
+
+
+@dataclass
 class _Parcels:
     """The parcels of a carrier for a day: who gets each, and what its depots have left to bring"""
 
@@ -193,24 +230,50 @@ def simulate(settings: Settings, inputs: Inputs, skims: Skims) -> Day:
 
 
 def _chains(
-    settings: Settings, inputs: Inputs, roads: dict[str, _Roads], people: dict[str, Candidates], seed: int
+    settings: Settings,
+    inputs: Inputs,
+    roads: dict[str, _Roads],
+    people: dict[str, dict[str, Candidates]],
+    seed: int,
 ) -> dict[str, tuple[Vehicles, list[_Work]]]:
     """The vehicles of each class and the work of the segments that use it"""
     vehicles, left, works = {}, {}, {name: [] for name in roads}
-    at_home = np.ones(len(inputs.households or ()), bool)  # the households of which nobody is a gig worker yet
+    at_home = np.ones(len(inputs.households or ()), bool)  # the households of which nobody is a worker yet
     for name in roads:
         vehicles[name] = firm_vehicles(settings, inputs, name, seed)
         left[name] = out_today(settings, inputs, name, vehicles[name], seed)
+
+    def add(name: str, more: Vehicles, work: _Work) -> None:
+        work.vehicle += len(vehicles[name].zone)
+        vehicles[name] = vehicles[name].and_those_of(more)
+        works[name].append(work)
+
+    vans, gigs, orders = {}, {}, {}
+    for name, section in settings.segments.items():
+        if section["chain"] == "parcels":
+            vans[name] = _Segment(settings, inputs, roads[section["class"]], name, seed)
+        elif section["chain"] == "gig":  # with each of its classes
+            gigs[name] = [_Segment(settings, inputs, roads[of], name, seed) for of in gig_classes(section)]
+    wanted = {name: {column: of.wanted(column) for column in of.section["carriers"]} for name, of in vans.items()}
+    for name, section in settings.segments.items():
+        crews = [crews for gig, crews in gigs.items() if name in works_for(settings.segments[gig])]
+        if section["chain"] == "on_demand" and crews:
+            orders[name] = _orders(settings, inputs, name, crews, seed)
+
     for segment, section in settings.segments.items():
         if section["chain"] == "services":
             name = section["class"]
             chain = _Segment(settings, inputs, roads[name], segment, seed)
             works[name].append(chain.services(vehicles[name], left[name][segment]))
-        elif section["chain"] == "parcels":
-            for name, more, work in _parcels(settings, inputs, roads, segment, people, at_home, seed):
-                work.vehicle += len(vehicles[name].zone)
-                vehicles[name] = vehicles[name].and_those_of(more)
-                works[name].append(work)
+        elif section["chain"] == "gig":  # all of them take parcels before any vans
+            parcels = next((name for name in works_for(section) if name in vans), None)
+            mine = [orders[name] for name in works_for(section) if name in orders]
+            found = _gig(vans.get(parcels), wanted.get(parcels, {}), mine, gigs[segment], people[segment], at_home)
+            for name, more, work in found:
+                add(name, more, work)
+    for name, of in vans.items():
+        for column in wanted[name]:
+            add(of.roads.name, *of.parcels(column, wanted[name][column]))
     goods = [name for name, section in settings.segments.items() if section["chain"] == "goods"]
     if goods:
         vehicles, made = _goods(settings, inputs, roads, goods, vehicles, left, seed)
@@ -219,16 +282,229 @@ def _chains(
     return {name: (vehicles[name], works[name]) for name in roads}
 
 
-def _parcels(settings, inputs, roads, name: str, people, at_home, seed) -> list[tuple[str, Vehicles, _Work]]:
-    """The vehicles and work of a segment of parcels, by class: the gig workers of its depots, and then their vans"""
-    section = settings.segments[name]
-    vans = _Segment(settings, inputs, roads[section["class"]], name, seed)
-    wanted, found = {column: vans.wanted(column) for column in section["carriers"]}, []
-    for gig, of in settings.segments.items():
-        if of["chain"] == "gig" and of["works_for"] == name:
-            chain = _Segment(settings, inputs, roads[of["class"]], gig, seed)
-            found.append((of["class"], *chain.gig(vans, wanted, people[gig], at_home)))
-    return found + [(section["class"], *vans.parcels(column, wanted[column])) for column in wanted]
+def _orders(settings: Settings, inputs: Inputs, name: str, crews: list[list[_Segment]], seed: int) -> _Orders:
+    """The orders of a segment for a day, for the gig segments of `crews`, by class, that work for it
+
+    Where to order from goes by the times of the first class of the first of these. A zone is closed where it is to all
+    their classes, with every fuel that they have, and the orders of the hours before the first in which any of their
+    workers start are for those who are still out since the evening.
+    """
+    assert inputs.households is not None
+    shut = []
+    for crew in (crew for of in crews for crew in of):
+        fuels = np.unique(crew._electric_cars(inputs.households)).astype(np.int64)
+        shut.append(crew.roads.closed[fuels].min(axis=0, initial=1))
+    first_hour = min(int(np.flatnonzero(np.isfinite(of[0].log_share))[0]) for of in crews)
+    segment = _Segment(settings, inputs, crews[0][0].roads, name, seed)
+    return segment.orders(first_hour, np.min(shut, axis=0), crews[-1][0].name)
+
+
+def _gig(
+    vans: _Segment | None,
+    wanted: dict[str, _Parcels],
+    orders: list[_Orders],
+    crews: list[_Segment],
+    people: dict[str, Candidates],
+    at_home: np.ndarray,
+) -> list[tuple[str, Vehicles, _Work]]:
+    """The vehicles and work of a gig segment, by class
+
+    `crews` has the segment with each of its classes. Its workers bring the `orders` that are left, and parcels of those
+    `wanted`, by carrier, of the segment of the `vans`, if it works for one. Those of all classes are one pool. A
+    household `at_home` gives one worker, and then no other.
+    """
+    one = crews[0]
+    section, settings, zones = one.section, one.settings, one.zones
+    serves, open_to = (np.ones(len(zones), bool) for _ in range(2))
+    for key, mask in (("zones", serves), ("depots", open_to)):
+        if key in section:
+            mask[:] = False
+            mask[zones.among(section[key], f"segments.{one.name}.{key}")] = True
+
+    # The depots of all the carriers, and the cells, which are their zones with stops
+    columns = [] if vans is None else section["carriers"]
+    parts = [wanted[column] for column in columns]
+    before = _starts(np.array([len(part.depot) for part in parts], np.int64))
+    depot, zone, left = (
+        np.concatenate([np.empty(0, np.int32), *(getattr(part, key) for part in parts)])
+        for key in ("depot", "zone", "left")
+    )
+    of = np.concatenate([np.empty(0, np.int64), *(part.of + n for part, n in zip(parts, before[:-1], strict=True))])
+    carrier = np.repeat(np.arange(len(columns)), np.diff(before))
+    shut = np.all([crew.roads.all_day.all(axis=0) for crew in crews], axis=0)
+    cells = np.flatnonzero(serves[zone] & open_to[depot[of]] & ~shut[zone])
+    stops = np.bincount(of[cells], left[cells], len(depot))
+
+    # The orders that nobody has taken, together, in order of when they ask for a worker
+    rows = [np.flatnonzero(~some.done & (some.origin >= 0) & serves[some.to]) for some in orders]
+    segment = np.repeat(np.arange(len(orders)), [len(some) for some in rows])
+    row = np.concatenate([np.empty(0, np.int64), *rows])
+    call = np.concatenate([np.empty(0), *(some.call[at] for some, at in zip(orders, rows, strict=True))])
+    by_call = np.argsort(call, kind="stable")
+    segment, row = segment[by_call], row[by_call]
+
+    def gathered(key: str, kind: type) -> np.ndarray:
+        values = [np.broadcast_to(getattr(some, key), len(some.to))[at] for some, at in zip(orders, rows, strict=True)]
+        return np.concatenate([np.empty(0, kind), *values])[by_call]
+
+    offered = SimpleNamespace(
+        origin=gathered("origin", np.int32),
+        to=gathered("to", np.int32),
+        call=call[by_call],
+        pickup_minutes=gathered("pickup_minutes", np.float64),
+        stop_minutes=gathered("stop_minutes", np.float64),
+        max_minutes=gathered("max_minutes", np.float64),
+    )
+
+    # Workers go to the places where deliveries start, the depots and then the zones of senders, as many as deliveries
+    pickups = np.bincount(offered.origin, minlength=len(zones))
+    senders = np.flatnonzero(pickups)
+    place = np.concatenate([depot, senders]).astype(np.int32)
+    weight = np.concatenate([stops, pickups[senders]])
+    stop_minutes = section.get("stop_minutes", orders[0].stop_minutes if orders else 0.0)
+    classes = gig_classes(section)
+    total = sum(of_class["share"] for of_class in classes.values())
+    numbers_of = [section["workers"]["number"] * of_class["share"] / total for of_class in classes.values()]
+    most = max(settings.classes[name]["max_growth"] for name in classes)
+    mine = np.array([some.last == one.name for some in orders], bool)[segment]  # for which more workers are hired
+    kinds = [crew.roads for crew in crews]
+    times, step, first = 1.0, GROWTH_STEP, None
+    while True:
+        free = at_home.copy()
+        hired = [
+            crew.hire(people[crew.roads.name], free, place, weight, times * number, stop_minutes)
+            for crew, number in zip(crews, numbers_of, strict=True)
+        ]
+        here = [np.bincount(part.at, minlength=len(place)) for part in hired]  # by the place where they go
+        first = here if first is None else first
+        for part, at_first in zip(hired, first, strict=True):  # some places may have fewer than at first
+            n, more = len(part.at), np.flatnonzero(numbers(part.at) > at_first[part.at])
+            part.added = np.isin(np.arange(n), more[len(more) - (n - at_first.sum()) :])
+        # One pool, in which the classes of a place take turns
+        turn = np.concatenate([(numbers(part.at) - 0.5) / n[part.at] for part, n in zip(hired, here, strict=True)])
+        kind = np.repeat(np.arange(len(crews), dtype=np.int32), [len(part.at) for part in hired])
+        pool = {key: np.concatenate([getattr(part, key) for part in hired]) for key in vars(hired[0])}
+        by_turn = np.lexsort((kind, turn, pool["at"]))
+        pool = SimpleNamespace(kind=kind[by_turn], **{key: values[by_turn] for key, values in pool.items()})
+        worker, order, arrive, done = _engine.dispatch(pool, offered, kinds)
+        if done[mine].all() or times >= most:
+            break
+        times, step = min(times * (1 + step), most), 2 * step
+    at_home[:] = free
+    for s, some in enumerate(orders):
+        some.done[row[done & (segment == s)]] = True
+
+    # And parcels in the time that orders leave
+    n = len(pool.at)
+    by_worker = np.argsort(worker, kind="stable")
+    taken = SimpleNamespace(
+        first=_starts(np.bincount(worker, minlength=n)), order=order[by_worker], arrive=arrive[by_worker]
+    )
+    left_cells = left[cells]
+    only = np.empty(0, np.uint8) if vans is None else vans.only_others(depot[of[cells]], zone[cells]).astype(np.uint8)
+    depots = SimpleNamespace(
+        depot=depot,
+        starts=_starts(np.bincount(pool.at, minlength=len(place)))[: len(depot) + 1],
+        cells=_starts(np.bincount(of[cells], minlength=len(depot))),
+        zone=zone[cells],
+        only=only,
+        left=left_cells,
+    )
+    trips, order, what, loaded = _engine.gig(
+        pool,
+        offered,
+        taken,
+        depots,
+        kinds,
+        bool(orders),
+        section.get("max_stops", 0),
+        section.get("stop_minutes", 0.0),
+    )
+    left[cells] = left_cells
+    for c, column in enumerate(columns):
+        wanted[column].left = left[np.searchsorted(of, before[c]) : np.searchsorted(of, before[c + 1])]
+
+    # Who each trip goes to
+    loads = np.where(pool.at < len(depot), pool.at, loaded)  # the depot of each worker, -1 for none
+    kind, customer = np.full(len(order), -1, np.int8), np.full(len(order), -1)
+    demand, called = np.full(len(order), -1, np.int16), np.full(len(order), np.nan)
+    parcel, door = np.flatnonzero(what == PARCEL), np.flatnonzero(what == DOOR)
+    of_carrier = carrier[loads[trips[0][parcel]]]
+    for c, column in enumerate(columns):
+        at = parcel[of_carrier == c]
+        kind[at], customer[at] = wanted[column].receivers(trips[2][at])
+    if vans is not None:
+        demand[parcel] = vans.s
+    some_order = np.flatnonzero(order >= 0)
+    for s, some in enumerate(orders):
+        of_these = some_order[segment[order[some_order]] == s]
+        demand[of_these] = some.s
+        for trip, (kinds_of, rows_of) in ((PICKUP_TRIP, some.senders), (DOOR, some.receivers)):
+            at = of_these[what[of_these] == trip]
+            kind[at], customer[at] = kinds_of[row[order[at]]], rows_of[row[order[at]]]
+    called[door] = offered.call[order[door]]
+
+    names = [] if vans is None else carriers(settings)
+    of_depot = np.array(
+        [*(names.index((vans.name, columns[c])) for c in carrier if vans is not None), -1], np.int16
+    )  # -1 for none
+    found = []
+    for k, crew in enumerate(crews):
+        rows_k = np.flatnonzero(pool.kind == k)  # its workers, and then its trips
+        vehicle_of = np.full(n, -1)
+        vehicle_of[rows_k] = np.arange(len(rows_k))
+        here_k = np.flatnonzero(pool.kind[trips[0]] == k)
+        of_trip = vehicle_of[trips[0][here_k]]
+        out = np.bincount(of_trip, minlength=len(rows_k)) > 0
+        busy, tour = np.flatnonzero(out), (np.cumsum(out) - 1)[of_trip]  # as np.unique, without sorting the trips
+        nobody, home = np.full(len(rows_k), -1), pool.home[rows_k]
+        vehicles = Vehicles(
+            home,
+            nobody,
+            pool.household[rows_k],
+            pool.person[rows_k],
+            of_depot[loads[rows_k]],
+            np.ones(len(rows_k), np.int64),
+            pool.electric[rows_k],
+            pool.added[rows_k],
+        )
+        undone = _none_undone()
+        if not k:
+            for some in orders:
+                if some.last == one.name:
+                    undone = [np.concatenate(pair) for pair in zip(undone, _undone_orders(some), strict=True)]
+        work = _Work(
+            np.full(len(busy), one.s, np.int16),
+            busy,
+            home[busy],
+            home[busy],
+            pool.start[rows_k][busy],
+            (tour.astype(np.int32), *(column[here_k] for column in trips[1:])),
+            kind[here_k],
+            customer[here_k],
+            undone,
+            demand[here_k],
+            what[here_k] == PICKUP_TRIP,
+            called[here_k],
+        )
+        found.append((crew.roads.name, vehicles, work))
+    return found
+
+
+def _undone_orders(orders: _Orders) -> list[np.ndarray]:
+    """The orders that no worker brings, as the columns of those undone in `Day`"""
+    left = np.flatnonzero(~orders.done)
+    nobody, reason = np.full(len(left), -1), orders.reason[left]
+    kinds, rows = orders.receivers
+    return [
+        np.full(len(left), orders.s, np.int16),
+        nobody.astype(np.int32),
+        nobody,
+        orders.to[left],
+        kinds[left],
+        rows[left],
+        np.where(reason < 0, REASONS.index("vehicles"), reason).astype(np.int8),
+    ]
 
 
 def _goods(settings, inputs, roads, segments: list[str], vehicles, left, seed) -> tuple[dict, dict[str, _Work]]:
@@ -526,14 +802,18 @@ class _Segment:
         self.name, self.section, self.seed = name, settings.segments[name], seed
         self.s, self.key = list(settings.segments).index(name), segment_key(name)
         self.alt = _engine.alt_keys(self.zones.ids)
-        shares = np.zeros(24)
-        shares[list(self.section["start_hours"])] = list(self.section["start_hours"].values())
-        with np.errstate(divide="ignore"):
-            self.log_share = np.log(shares)
+
+    @cached_property
+    def log_share(self) -> np.ndarray:
+        """float64[24], of its `start_hours`, which orders don't have"""
+        return _log_shares(self.section["start_hours"])
+
+    def _sources(self, part: str) -> list[tuple[_List, np.ndarray]]:
+        return self.inputs.sources(self.section[part], f"segments.{self.name}.{part}")
 
     def _members(self, part: str, zone: np.ndarray, key: int, *who: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The customer of each stop, as its kind and position, drawn by weight among those of the zone"""
-        sources = self.inputs.sources(self.section[part], f"segments.{self.name}.{part}")
+        sources = self._sources(part)
         kind, row = np.full(len(zone), -1, np.int8), np.full(len(zone), -1, np.int64)
         who = tuple(part.astype(np.int64) for part in who)
         keys = _engine.chooser_keys(self.seed, CUSTOMER, key, *who)
@@ -693,7 +973,7 @@ class _Segment:
         """Those of a day, before they have a supplier"""
         ids = self.zones.ids
         size = np.zeros(len(ids))
-        for rows, weight in self.inputs.sources(self.section["receives"], f"segments.{self.name}.receives"):
+        for rows, weight in self._sources("receives"):
             size += np.bincount(rows.zone, weight, len(ids))
         draw = _engine.uniforms(_engine.chooser_keys(self.seed, COUNT, self.key, ids))
         zone = np.repeat(np.arange(len(ids), dtype=np.int32), rounded(size, draw))
@@ -740,7 +1020,7 @@ class _Segment:
         section, zones = self.section, self.zones
         key = segment_key(f"{self.name}.{column}")
         size = np.zeros(len(zones))
-        for rows, weight in self.inputs.sources(section["parcels"], f"segments.{self.name}.parcels"):
+        for rows, weight in self._sources("parcels"):
             size += np.bincount(rows.zone, weight, len(zones))
         size *= section["carriers"][column] / sum(section["carriers"].values())
         n = rounded(size, _engine.uniforms(_engine.chooser_keys(self.seed, COUNT, key, zones.ids)))
@@ -807,139 +1087,167 @@ class _Segment:
         combustion, both = self.roads.all_day[:, zone]
         return both | combustion & (self._electric_vans(depot) == 0)
 
-    # ---- Gig: people who bring parcels with a car of their own, each of them like a firm with one vehicle
+    # ---- Gig: workers with a vehicle of their own, of one of the classes of the segment
 
-    def gig(
-        self, vans: _Segment, wanted: dict[str, _Parcels], people: Candidates, at_home: np.ndarray
-    ) -> tuple[Vehicles, _Work]:
-        """The gig workers, and their tours with the parcels that they take from those in `wanted`, by carrier
+    def hire(
+        self,
+        people: Candidates,
+        at_home: np.ndarray,
+        place: np.ndarray,
+        stops: np.ndarray,
+        number: float,
+        stop_minutes: float,
+    ) -> SimpleNamespace:
+        """The workers of the class, in order of the place where they go and of who comes first there
 
-        A household `at_home` gives one worker, and then no other.
+        By worker: the position `at` of the `place` and its zone, whether the vehicle is `electric`, their `home`,
+        `start` and `max_minutes`, and their `household` and `person`. See `_workers` for the others.
         """
-        section, roads, zones, columns = self.section, self.roads, self.zones, self.section["carriers"]
-        serves, open_to = (np.ones(len(zones), bool) for _ in range(2))
-        for key, mask in (("zones", serves), ("depots", open_to)):
-            if key in section:
-                mask[:] = False
-                mask[zones.among(section[key], f"segments.{self.name}.{key}")] = True
-        # The depots of all the carriers, and the cells, which are their zones with stops
-        depot = np.concatenate([wanted[column].depot for column in columns])
-        carrier = np.repeat(np.arange(len(columns)), [len(wanted[column].depot) for column in columns])
-        before = _starts(np.bincount(carrier, minlength=len(columns)))
-        of = np.concatenate([wanted[column].of + n for column, n in zip(columns, before[:-1], strict=True)])
-        zone, left = (
-            np.concatenate([getattr(wanted[column], name) for column in columns]) for name in ("zone", "left")
+        hours = self.section["max_hours"]
+        longest = 60 * (max(hours) if isinstance(hours, dict) else hours)
+        worker, at, electric = self._workers(people, at_home, place, stops, number, longest, stop_minutes)
+        start, home = self._leave(people, worker, place[at], electric)
+        return SimpleNamespace(
+            at=at,
+            place=place[at],
+            electric=electric,
+            home=home,
+            start=start,
+            max_minutes=self._max_minutes(people.ids[worker]),
+            household=people.household[worker],
+            person=people.person[worker],
         )
-        cells = np.flatnonzero(serves[zone] & open_to[depot[of]] & ~roads.all_day.all(axis=0)[zone])
-        stops = np.bincount(of[cells], left[cells], len(depot))
 
-        worker, works_at, electric = self._workers(people, at_home, depot, stops)
-        home = people.households.zone[people.household[worker]]
+    def _leave(
+        self, people: Candidates, worker: np.ndarray, to: np.ndarray, electric: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """When workers leave home for the zone `to`, in minutes, at an hour without a ban in either, and that home"""
+        home, fuel = people.households.zone[people.household[worker]], electric.astype(np.int64)
         keys = _engine.chooser_keys(self.seed, START, self.key, people.ids[worker])
-        fuel = electric.astype(np.int64)
-        shut = roads.closed[fuel, :, home] | roads.closed[fuel, :, depot[works_at]]
-        start = 60.0 * (self._hours(keys, shut) + _engine.uniforms(keys, MINUTE))
-        trips = _no_trips()
-        if len(worker) and len(cells):
-            taken = left[cells]
-            trips = _engine.gig(
-                SimpleNamespace(home=home, electric=electric.astype(np.uint8), start=start),
-                SimpleNamespace(
-                    depot=depot,
-                    workers=_starts(np.bincount(works_at, minlength=len(depot))),
-                    cells=_starts(np.bincount(of[cells], minlength=len(depot))),
-                    zone=zone[cells],
-                    only=vans.only_others(depot[of[cells]], zone[cells]).astype(np.uint8),
-                    left=taken,
-                ),
-                roads,
-                roads.free_flow,
-                section["max_stops"],
-                section["stop_minutes"],
-                60 * section["max_hours"],
-                roads.range,
-            )
-            left[cells] = taken
-        for column, rows in zip(columns, np.split(left, np.searchsorted(of, before[1:-1])), strict=True):
-            wanted[column].left = rows
-        busy, tour = np.unique(trips[0], return_inverse=True)
-        kind, customer = np.full(len(tour), -1, np.int8), np.full(len(tour), -1)
-        stop = np.flatnonzero((np.diff(tour, prepend=-1) == 0) & (np.diff(tour, append=-1) == 0))
-        of_carrier = carrier[works_at[trips[0][stop]]]
-        for c, column in enumerate(columns):
-            mine = stop[of_carrier == c]
-            kind[mine], customer[mine] = wanted[column].receivers(trips[2][mine])
-        known = carriers(self.settings)
-        of_all = np.array([known.index((section["works_for"], column)) for column in columns], np.int16)
-        n, home_of = len(worker), home[busy]
-        cars = Vehicles(
-            home,
-            np.full(n, -1),
-            people.household[worker],
-            people.person[worker],
-            of_all[carrier[works_at]],
-            np.ones(n, np.int64),
-            electric,
-            np.zeros(n, bool),
-        )
-        segment, trips = np.full(len(busy), self.s, np.int16), (tour.astype(np.int32), *trips[1:])
-        return cars, _Work(segment, busy, home_of, home_of, start[busy], trips, kind, customer, _none_undone())
+        shut = self.roads.closed[fuel, :, home] | self.roads.closed[fuel, :, to]
+        return 60.0 * (self._hours(keys, shut) + _engine.uniforms(keys, MINUTE)), home
 
     def _workers(
-        self, people: Candidates, at_home: np.ndarray, depot: np.ndarray, stops: np.ndarray
+        self,
+        people: Candidates,
+        at_home: np.ndarray,
+        place: np.ndarray,
+        stops: np.ndarray,
+        number: float,
+        max_minutes: float,
+        stop_minutes: float,
     ) -> tuple[np.ndarray, ...]:
-        """The rows of the `people` who work, each with the position of a depot and an electric car or not, in order of
-        depot and of who comes first there
+        """The rows of the `people` who work, each with the position of a place and an electric vehicle or not, in order
+        of place and of who comes first there
 
-        Depots have workers in proportion to their `stops`. Those of a depot are the likeliest by a draw of each person
-        and the time from home, so that more workers only add to those of before. One of them has a car that may be at
-        home and at the depot in some hour of the start, and the time to get there and back with a parcel.
+        The places, depots or the zones of senders, have a share of the `number` by their `stops`. Those of a place are
+        the likeliest by a draw of each person and the time from home, so that more workers only add to those of before.
+        One of them has a vehicle that may be at home and at the place in some hour of the start, and the time to get
+        there and back with a stop in `max_minutes`.
         """
-        section, roads, households = self.section, self.roads, people.households
-        workers, n_zones = section["workers"], len(self.zones)
-        draw = _engine.uniforms(_engine.chooser_keys(self.seed, WORKERS, self.key, np.zeros(1, np.int64)))
-        up_to = np.cumsum(workers["number"] * stops / max(stops.sum(), 1.0))
-        number = np.diff(np.floor(up_to + draw), prepend=0).astype(np.int64)
-        share = section.get("electric", self.settings.classes[section["class"]]["electric"])
+        roads, households = self.roads, people.households
+        # Each class of several has draws of its own
+        key = self.key if len(gig_classes(self.section)) == 1 else segment_key(f"{self.name}.{roads.name}")
+        draw = _engine.uniforms(_engine.chooser_keys(self.seed, WORKERS, key, np.zeros(1, np.int64)))
+        up_to = np.cumsum(number * stops / max(stops.sum(), 1.0))
+        electric = self._electric_cars(households)
+        starts = np.zeros(len(roads.time), np.uint8)
+        starts[roads.period_of_hour[np.isfinite(self.log_share)]] = 1
+        worker, works_at = _engine.hire(
+            SimpleNamespace(
+                household=people.household,
+                draw=_engine.uniforms(_engine.chooser_keys(self.seed, WORKER, key, people.ids)),
+                zone=households.zone,
+                electric=electric.astype(np.uint8),
+                at_home=at_home.view(np.uint8),
+            ),
+            SimpleNamespace(zone=place, wanted=np.diff(np.floor(up_to + draw), prepend=0).astype(np.int64)),
+            roads,
+            roads.free_flow,
+            roads.longest,
+            starts,
+            self.section["workers"]["time"],
+            stop_minutes,
+            max_minutes,
+            roads.range,
+        )
+        return worker, works_at, electric[people.household[worker]]
+
+    def _electric_cars(self, households: Households) -> np.ndarray:
+        """bool, whether the vehicle of each household is electric, if it has a worker"""
+        share = self.section.get("electric", self.settings.classes[self.roads.name]["electric"])
         if isinstance(share, str):
             share = households.column(share, f"segments.{self.name}.electric")
-        share = np.where(roads.all_day[0, households.zone], 1.0, share)
-        electric = _engine.uniforms(_engine.chooser_keys(self.seed, CAR, self.key, households.ids)) < share
+        share = np.where(self.roads.all_day[0, households.zone], 1.0, share)
+        return _engine.uniforms(_engine.chooser_keys(self.seed, CAR, self.key, households.ids)) < share
 
-        # Those with the same zone and fuel only differ in their draw, and are taken in the order of it
-        rows = np.flatnonzero(at_home[people.household])
-        of, point = people.household[rows], _engine.chooser_keys(self.seed, WORKER, self.key, people.ids[rows])
-        point = _engine.uniforms(point)
-        group = households.zone[of] + n_zones * electric[of]
-        order = np.argsort(group + (1.0 - point))
-        rows, of, value = rows[order], of[order], -np.log(-np.log(point[order]))
-        first = np.searchsorted(group[order], np.arange(2 * n_zones + 1))
-        at, end = first[:-1].copy(), first[1:]
-        best = np.where(at < end, np.append(value, 0.0)[at], -np.inf)
+    def _max_minutes(self, ids: np.ndarray) -> np.ndarray:
+        """float64, the most minutes of each worker from leaving home until being back, by `max_hours`, whose shares
+        each draws from if it has them"""
+        hours = self.section["max_hours"]
+        if not isinstance(hours, dict):
+            return np.full(len(ids), 60 * hours)
+        up_to = np.cumsum([hours[of] for of in sorted(hours)])
+        draw = _engine.uniforms(_engine.chooser_keys(self.seed, SHIFT, self.key, ids))
+        return 60.0 * np.array(sorted(hours), np.float64)[np.searchsorted(up_to[:-1] / up_to[-1], draw, side="right")]
 
-        periods = np.unique(roads.period_of_hour[np.isfinite(self.log_share)])
-        found, works_at = [], []
-        for d in np.flatnonzero(number).tolist():
-            z = depot[d]
-            there, minutes = roads.free_flow[:, z], roads.free_flow[:, z] + roads.free_flow[z]
-            may = ((roads.closed[:, periods] | roads.closed[:, periods, z][..., None]) == 0).any(axis=1)
-            may &= minutes + section["stop_minutes"] <= 60 * section["max_hours"]
-            may[1] &= roads.longest[:, z] + roads.longest[z] <= roads.range
-            near = np.where(may, workers["time"] * np.where(may, there, 0.0), -np.inf).ravel()
-            now = near + best
-            for _ in range(number[d]):
-                g = int(np.argmax(now))
-                if now[g] == -np.inf:
-                    break
-                found.append(rows[at[g]])
-                works_at.append(d)
-                at_home[of[at[g]]] = False
-                while at[g] < end[g] and not at_home[of[at[g]]]:
-                    at[g] += 1
-                best[g] = value[at[g]] if at[g] < end[g] else -np.inf
-                now[g] = near[g] + best[g]
-        worker = np.array(found, np.int64)
-        return worker, np.array(works_at, np.int64), electric[people.household[worker]]
+    # ---- On demand: orders from door to door, which gig workers bring
+
+    def orders(self, first_hour: int, shut: np.ndarray, last: str) -> _Orders:
+        """The orders of a day
+
+        Those of the hours before `first_hour` come a day later. `shut`, (periods, Z), tells where no worker may go,
+        and `last` is the last gig segment that works for them.
+        """
+        section, zones, roads, ids = self.section, self.zones, self.roads, self.zones.ids
+        size, sends = (
+            np.sum([np.bincount(rows.zone, weight, len(zones)) for rows, weight in self._sources(part)], axis=0)
+            for part in ("orders", "pickups")
+        )
+        n = rounded(size, _engine.uniforms(_engine.chooser_keys(self.seed, COUNT, self.key, ids)))
+        to = np.repeat(np.arange(len(zones), dtype=np.int32), n)
+        number = numbers(to)
+        keys = _engine.chooser_keys(self.seed, ORDER, self.key, ids[to], number)
+        hour = _engine.choose_hours(keys, _log_shares(section["order_hours"]))
+        call = 60.0 * (hour + _engine.uniforms(keys, MINUTE))
+        call[hour < first_hour] += 60.0 * 24
+        period = roads.period_of_hour[hour]
+        by_zone = np.lexsort((to, period))
+        origin = np.empty(len(to), np.int32)
+        origin[by_zone] = _engine.pickups(
+            roads,
+            np.where(shut, 0.0, sends),
+            section["pickups"]["time"],
+            section["max_minutes"] - section["pickup_minutes"],
+            self.alt,
+            period[by_zone],
+            to[by_zone],
+            _engine.chooser_keys(self.seed, PICKUP, self.key, ids[to], number)[by_zone],
+        )
+        reason = np.where(origin < 0, REASONS.index("far"), -1).astype(np.int8)
+        closed = shut[period, to] > 0
+        origin[closed], reason[closed] = -1, REASONS.index("banned")
+        receivers = self._members("orders", to, self.key, ids[to], number)
+        kind, row = np.full(len(to), -1, np.int8), np.full(len(to), -1, np.int64)
+        some = np.flatnonzero(origin >= 0)
+        kind[some], row[some] = self._members(
+            "pickups", origin[some], segment_key(f"{self.name}.pickups"), ids[to[some]], number[some]
+        )
+        order = np.argsort(call, kind="stable")
+        return _Orders(
+            self.s,
+            last,
+            call[order],
+            origin[order],
+            to[order],
+            (kind[order], row[order]),
+            (receivers[0][order], receivers[1][order]),
+            section["pickup_minutes"],
+            section["stop_minutes"],
+            section["max_minutes"],
+            reason[order],
+            np.zeros(len(to), bool),
+        )
 
     # ---- Every chain
 
@@ -982,9 +1290,12 @@ def _no_plan() -> _Plan:
     return _Plan(none, np.empty(0), np.zeros(1, np.int64), none, np.empty(0, np.uint8), lost, np.empty(0))
 
 
-def _no_trips() -> tuple[np.ndarray, ...]:
-    none = np.empty(0, np.int32)
-    return none, none, none, np.empty(0)
+def _log_shares(by_hour: dict[int, float]) -> np.ndarray:
+    """float64[24], the logs of the shares by hour"""
+    shares = np.zeros(24)
+    shares[list(by_hour)] = list(by_hour.values())
+    with np.errstate(divide="ignore"):
+        return np.log(shares)
 
 
 def _stops(tour: np.ndarray) -> np.ndarray:
@@ -1023,7 +1334,17 @@ def _joined(works: list[_Work]) -> _Work:
         np.concatenate([work.kind for work in works]),
         np.concatenate([work.customer for work in works]),
         [np.concatenate(column) for column in zip(*(work.undone for work in works), strict=True)],
+        np.concatenate(
+            [_or_all(work.demand, np.where(work.kind >= 0, work.segment[work.trips[0]], -1), work) for work in works]
+        ),
+        np.concatenate([_or_all(work.pickup, False, work) for work in works]),
+        np.concatenate([_or_all(work.called, np.nan, work) for work in works]),
     )
+
+
+def _or_all(values: np.ndarray | None, value, work: _Work) -> np.ndarray:
+    """The values by trip, or `value` for all, or for each"""
+    return np.full(len(work.kind), value) if values is None else values
 
 
 def _day(roads: _Roads, vehicles: Vehicles, work: _Work) -> Day:
@@ -1037,7 +1358,11 @@ def _day(roads: _Roads, vehicles: Vehicles, work: _Work) -> Day:
     origin, destination, departure = (column[by_trip] for column in work.trips[1:])
     period = roads.period_of_hour[(departure // 60).astype(np.int64) % 24]
     minutes, km = (roads.between(of, departure, origin, destination) for of in (roads.time, roads.distance))
-    vehicle, start, kind = work.vehicle[order], work.start[order], work.kind[by_trip]
+    assert work.demand is not None and work.pickup is not None and work.called is not None
+    vehicle, start, kind, pickup = work.vehicle[order], work.start[order], work.kind[by_trip], work.pickup[by_trip]
+    called = work.called[by_trip]
+    waited, door = np.full(len(tour), np.nan, np.float32), ~np.isnan(called)
+    waited[door] = departure[door] + minutes[door] - called[door]
     end = start.copy()
     end[tour] = departure + minutes  # the last trip of each tour is the one that stays
     return Day(
@@ -1056,7 +1381,7 @@ def _day(roads: _Roads, vehicles: Vehicles, work: _Work) -> Day:
         end_zone=work.end_zone[order],
         start=start,
         end=end,
-        stops=np.bincount(tour, kind >= 0, n).astype(np.int32),
+        stops=np.bincount(tour, (kind >= 0) & ~pickup, n).astype(np.int32),
         km=np.bincount(tour, km, n),
         charge=_charges(roads.charge, vehicles.electric, vehicle, tour, origin, destination, departure, period),
         tour=tour,
@@ -1068,6 +1393,9 @@ def _day(roads: _Roads, vehicles: Vehicles, work: _Work) -> Day:
         trip_km=km,
         kind=kind,
         customer=work.customer[by_trip],
+        demand=work.demand[by_trip].astype(np.int16),
+        pickup=pickup,
+        waited=waited,
         **{
             field.name: values
             for field, values in zip([f for f in fields(Day) if f.name.startswith("undone")], work.undone, strict=True)

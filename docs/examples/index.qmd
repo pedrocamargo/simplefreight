@@ -30,7 +30,9 @@ listing:
 ---
 
 The examples run on a small model of Mount Isa, Queensland: an AequilibraE project of 52 zones, the same as that of
-simpletour's example. **Every value of its freight model is made up**, so read the numbers as illustrations.
+simpletour's [Mount Isa example](https://pedrocamargo.github.io/simpletour/downloads/mount_isa.7z). **Every value of its freight model is made up**, so read the numbers as illustrations. The
+[guide to moto-couriers](moto_couriers.qmd) isn't one of these: it has settings for São Paulo, with values from its goods
+survey, and with assumptions, which are marked.
 
 To run an example, download [mount_isa.7z](../downloads/mount_isa.7z) and unpack it beside the script. Each example works
 on a copy of the folder, opens the project and runs the model from its [run module](../setup.qmd#run-module):

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
-from simplefreight._settings import Firms, Inputs, Settings, powers
+from simplefreight._settings import RECEIVES, Firms, Inputs, Settings, powers
 
 if TYPE_CHECKING:
     from simplefreight._simulation import Day
@@ -97,8 +97,8 @@ class RateFit:
         if self.measure == "vehicles":
             return [group]
         if self.measure == "stops":
-            if group not in segments or segments[group]["chain"] not in ("goods", "parcels"):
-                raise ValueError(f"{where}: by industry or size, expected a segment of goods or parcels")
+            if group not in segments or segments[group]["chain"] not in RECEIVES:
+                raise ValueError(f"{where}: by industry or size, expected a segment of goods, parcels or orders")
             return [group]
         of = segments[group].get("class") if group in segments else group
         using = [name for name in segments if of in self.settings.classes_of(name)]
@@ -112,7 +112,7 @@ class RateFit:
         if self.measure == "vehicles":
             return self.settings.classes[name]
         section = self.settings.segments[name]
-        return section if self.measure == "vehicle_days" else section[_receives(section)]
+        return section if self.measure == "vehicle_days" else section[RECEIVES[section["chain"]]]
 
     def _check_power(self, size: str, where: str) -> None:
         if self.measure == "vehicle_days":
@@ -132,8 +132,10 @@ class RateFit:
             if self.measure == "vehicle_days":
                 out = np.unique(day.segment.astype(np.int64) * len(day.base) + day.vehicle)
                 part, firm = of_segment[out // len(day.base)], day.firm[out % len(day.base)]
-            else:
-                part = np.where(day.kind >= 0, of_segment[day.segment[day.tour]], -1)
+            else:  # orders are brought by gig workers, whose tours are of another segment
+                of_orders = self.settings.segments[self.names[0]]["chain"] == "on_demand"
+                by_trip = day.demand if of_orders else day.segment[day.tour]
+                part = np.where((day.kind >= 0) & ~day.pickup, of_segment[by_trip], -1)
                 firm = np.where(day.kind == 0, day.customer, -1)
             part, firm = part[part >= 0], firm[part >= 0]
         made = np.bincount(self._cell(part, firm), minlength=self.cells.shape[1]) / self.settings.replications
@@ -227,7 +229,3 @@ def fleet(settings: Settings, firms: Firms, name: str) -> tuple[np.ndarray, np.n
     if known is None:
         return weight, np.zeros(len(weight))
     return np.where(np.isnan(known), weight, 0.0), np.nan_to_num(known)
-
-
-def _receives(section: dict) -> str:
-    return "receives" if section["chain"] == "goods" else "parcels"

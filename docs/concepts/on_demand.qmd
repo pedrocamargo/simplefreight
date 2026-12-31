@@ -1,0 +1,112 @@
+---
+title: "On-demand deliveries"
+description: "Meals, and parcels from door to door: who asks, when, who sends them, and who brings them."
+---
+
+People order meals from restaurants to their homes, and send documents, parts and parcels from one door to another. No
+depot has these orders, and nobody plans a round: each goes at once from who sends it to who gets it.
+
+A segment of the chain `on_demand` is **only a demand**: who wants an order, when, and who sends it. It has no vehicles
+and no workers. [Gig workers](gig.qmd), by car, motorcycle or bike, bring its orders: those of every `gig` segment that
+names it in `works_for`. At least one must.
+
+```{mermaid}
+flowchart LR
+  H[("Households<br/>and firms")] --> A["1. Orders that each<br/>gets today, and<br/>at what time"] --> B["2. Who sends<br/>each: a firm<br/>or household"]
+  B --> G["Gig workers: one<br/>of them brings it,<br/>door to door"]
+  R[("Restrictions")] --> B
+```
+
+```yaml
+meals:
+  chain: on_demand
+  orders: # who gets them
+    households: {persons: 0.03}
+    firms: {office: 0.03}
+    jobs_power: 0.5
+  order_hours: {12: 0.3, 13: 0.1, 19: 0.4, 20: 0.2}
+  pickups: # who sends them
+    firms: {restaurants: 1}
+    jobs_power: 0.5
+    time: -0.2
+  pickup_minutes: 5
+  max_minutes: 45
+  stop_minutes: 3
+```
+
+Make a segment for each kind of order, such as meals and express parcels: they have other senders, hours and times to
+the door.
+
+## Who brings them {#who}
+
+`works_for` of a gig segment names the orders that it brings, of one segment or several. One gig segment can have
+workers with [several vehicles](gig.qmd#vehicles), who are one pool. Several gig segments can work for the same orders,
+such as riders first and car drivers for the rest: each takes what those before it left, in the order of the settings.
+
+## Which chain for which motorcycle {#motorcycles}
+
+What decides is who has the orders before the rider does, not the vehicle:
+
+| The rider | Chain |
+| --- | --- |
+| brings orders from door to door, parcels from a carrier's depot, or both, with their own or a rented vehicle | [`gig`](gig.qmd) |
+| loads parcels at a depot with a motorcycle of the carrier | [`parcels`](parcels.qmd), with a class of its own |
+| is staff of a shop or restaurant that plans its rounds | [`goods`](goods.qmd), with the firm's motorcycles |
+
+A city can have all of them, each with its own orders. Don't count an order in two.
+
+## Orders {#orders}
+
+`orders` has the orders a day of each customer, on average, as for [parcels](parcels.qmd#parcels): of a household, by
+its columns, and of a firm, by its industry and [size](firms.qmd#size). The total of a zone is rounded up or down, and
+each order is drawn a household or firm there.
+
+`order_hours` are the shares of the orders by the hour in which they are **asked for**: for a meal, when it is nearly
+ready, not when somebody pays for it. The minute is drawn too. An order of the hours before the first start hour of the
+gig segments that work for it, such as one at 0:30 if they start at 11:00 and later, is for those who are still out
+since the evening.
+
+## Who sends them {#pickups}
+
+An order of customer $i$ comes from zone $j$ with the probability
+
+$$
+P_{ij} = \frac{W_j\,e^{\beta_t t_{ji}}}{\sum_k W_k\,e^{\beta_t t_{ki}}}
+$$
+
+where $W_j$ is the weight of the `pickups` there, $t_{ji}$ the minutes from there to the customer in that period, and
+$\beta_t$ is `time`, below 0. The minutes are those of the class of the first gig segment that works for the orders, the
+first of its classes if it has several. Only zones from where an order can be at the door in time count. Then a firm or
+household of that zone sends it, in proportion to its weight.
+
+The choice is the customer's, who doesn't know where the workers are. Senders can be households too, such as for things
+sold between people.
+
+## Door to door {#door}
+
+An order goes straight from who sends it to who gets it, with **no stop in between**, so orders never go together, not
+even those of one sender. `pickup_minutes` is how long it takes to pick one up, `stop_minutes` how long it takes at the
+door, and `max_minutes` the most from when it is asked for until it is there. The [workers get the
+orders](gig.qmd#dispatch) one by one, and those that none can bring in time are undone.
+
+## Bans {#bans}
+
+Customers choose senders outside the zones that are closed at that hour to every vehicle class and fuel that may bring
+the order, so nobody sends one from there. What bans do to the workers is on [their page](gig.qmd#electric).
+
+## Calibration {#calibration}
+
+| [Target](calibration.qmd#targets) | What it moves |
+| --- | --- |
+| `stops`, the orders brought | `orders` |
+| `trip_km`, the mean km from the pick-up to the door | `time` of the `pickups`, and so how far away the senders are |
+
+`stops` can have targets [by industry and size](calibration.qmd#industries) of the customer. Other measures are refused:
+how many work, and how far, are targets of the [gig segments](gig.qmd#calibration).
+
+## What to know before using it {#limits}
+
+- **It isn't validated.** We found no open data with the orders and senders of a city to compare it with.
+- **The values are yours.** Platforms know them, and publish few. Travel and consumer surveys may give the meals that
+  households order.
+- **How the orders are brought has [limits of its own](gig.qmd#limits).**

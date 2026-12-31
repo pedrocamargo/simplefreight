@@ -1,4 +1,5 @@
-"""Gig: people with a car of their own who take part of the parcels of the depots, before the vans."""
+"""Gig: people with a vehicle of their own who take part of the parcels of the depots, before the vans, and bring them
+with orders from door to door."""
 
 import copy
 import logging
@@ -7,9 +8,13 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from region import CLASSES, GIG, PARCELS, ban, set_skims, write_region
+from region import CLASSES, GIG, ON_DEMAND, PARCELS, RIDERS, ban, road_skim, set_skims, write_region
 
+import simplefreight._engine as _engine
 from simplefreight import FreightModel
+
+BIKES = {"car": {"electric": 0.2}, "ebike": {"electric": 1, "speed": 20, "range": 60}}
+TWO_CLASSES = {"car": {"share": 0.4, "where": {"cars": {"min": 1}}}, "ebike": {"share": 0.6}}
 
 
 @pytest.fixture
@@ -212,13 +217,13 @@ def test_workers_without_parcels_or_out_of_reach_are_warned_of(make, caplog):
     with caplog.at_level(logging.WARNING, "simplefreight"):
         model.run()
     idle = (cars(model)["tours"] == 0).sum()
-    assert idle and f"{idle} of the 500 gig workers with a car get no parcels" in caplog.text
+    assert idle and f"{idle} of the 500 gig workers of class car get no parcels" in caplog.text
     assert not (model.trips["segment"] == "parcels").any() and not len(model.undone)
     caplog.clear()
     depots = set(read(model, "zones")[["post", "express"]].to_numpy().ravel())
     model.settings.bans = ban(depots, ["car"])
     model.run()
-    assert "500 of the 500 gig workers with a car are too far from the depots" in caplog.text
+    assert "500 of the 500 gig workers of class car are too far from the depots" in caplog.text
 
 
 def test_calibration_finds_the_workers_and_where_they_live(make):
@@ -269,3 +274,167 @@ def test_threads_change_nothing_and_every_table_has_the_workers(make, tmp_path):
 def test_settings_that_make_no_sense_are_refused(make, changes, message):
     with pytest.raises(ValueError, match=message):
         make(**changes)
+
+
+def with_cars(households):
+    households["cars"] = households["household_id"] % 3
+
+
+@pytest.fixture
+def mixed(tmp_path):
+    """Makes a model of parcels and meals, and of riders who bring both, with changes to them, the classes and the
+    households"""
+
+    def make(number=60, classes=None, lists=None, **riders) -> FreightModel:
+        both = {"works_for": ["meals", "parcels"], "max_stops": 10, "stop_minutes": 2}
+        riders = copy.deepcopy(RIDERS) | both | {"workers": {"number": number, "time": -0.05}} | riders
+        path = write_region(
+            tmp_path,
+            segments={"parcels": copy.deepcopy(PARCELS), "meals": copy.deepcopy(ON_DEMAND), "riders": riders},
+            classes={"lcv": copy.deepcopy(CLASSES["lcv"]), "moto": {}} | copy.deepcopy(classes or {}),
+        )
+        if lists is not None:
+            households = pd.read_parquet(tmp_path / "households.parquet")
+            lists(households)
+            households.to_parquet(tmp_path / "households.parquet")
+        model = FreightModel(path)
+        set_skims(model)
+        return model
+
+    return make
+
+
+def deliveries(model, segment):
+    """Who gets each parcel or order that is brought or undone, sorted"""
+    trips, undone = model.trips, model.undone
+    frames = [trips[(trips["demand"] == segment) & ~trips["pickup"]], undone[undone["segment"] == segment]]
+    out = pd.concat([frame[["customer", "customer_id"]].astype({"customer": str}) for frame in frames])
+    return out.sort_values(["customer", "customer_id"], ignore_index=True)
+
+
+def test_riders_bring_parcels_in_the_time_that_orders_leave(mixed):
+    model = mixed()
+    model.run()
+    trips, vehicles = model.trips, model.vehicles.set_index("vehicle_id")
+    mine = trips[trips["segment"] == "riders"]
+    sent, doors = mine[mine["pickup"]], mine[mine["waited"].notna()]
+    assert (doors.index == sent.index + 1).all() and (doors["tour_id"].to_numpy() == sent["tour_id"]).all()
+    assert set(sent["demand"]) == set(doors["demand"]) == {"meals"} and doors["waited"].max() <= 45 + 1e-3
+    assert set(mine["demand"].dropna()) == {"meals", "parcels"}
+    assert (mine["demand"].isna() == (mine["customer_id"] < 0)).all()
+    assert (mine.dropna(subset="demand").groupby("tour_id")["demand"].nunique() == 2).any()
+    # Nobody is in two places at once
+    same = mine["tour_id"].eq(mine["tour_id"].shift())
+    before = mine.shift()[same]
+    assert (mine.loc[same, "origin_id"] == before["destination_id"]).all()
+    kinds = [before["pickup"].eq(True), before["demand"] == "meals", before["demand"] == "parcels"]
+    there = np.select(kinds, [5, 3, 2], 0)
+    assert (
+        60 * (mine.loc[same, "departure_time"] - before["departure_time"]) - before["minutes"] - there
+    ).min() > -1e-3
+    set_off = mine.shift().loc[doors.index, "departure_time"]
+    called = doors["departure_time"] + (doors["minutes"] - doors["waited"]) / 60
+    assert (called <= set_off + 1e-6).all()
+    tours = model.tours.query("segment == 'riders'").set_index("tour_id")
+    assert (tours["end_time"] - tours["start_time"]).max() <= max(RIDERS["max_hours"]) + 1e-4
+    # Parcels are loaded at their depot before they are brought, at most max_stops of them
+    zones = read(model, "zones")
+    for tour, of in mine.groupby("tour_id"):
+        parcels = of[of["demand"] == "parcels"]
+        if len(parcels):
+            column = vehicles.at[tours.at[tour, "vehicle_id"], "carrier"].removeprefix("parcels: ")
+            (depot,) = set(zones.loc[parcels["destination_id"], column])
+            first = parcels["trip_id"].iloc[0]
+            visited = of.loc[(of["trip_id"] < first) & of["demand"].isna(), "destination_id"]
+            assert depot in set(visited) and len(parcels) <= 10
+    assert set(model.summary()["segment"]) == set(model.totals().index) == {"parcels", "riders"}
+    # Every parcel and order is brought once or left, and threads change nothing
+    found = {of: deliveries(model, of) for of in ("parcels", "meals")}
+    model.settings.threads = 1
+    model.run()
+    pd.testing.assert_frame_equal(model.trips, trips)
+    model.settings.segments["riders"]["workers"]["number"] = 0.0
+    model.run()
+    for of, those in found.items():
+        pd.testing.assert_frame_equal(deliveries(model, of), those)
+
+
+def test_parcels_leave_the_orders_as_they_are(mixed, monkeypatch):
+    calls, whole = [], _engine.gig
+
+    def keep(workers, orders, taken, depots, *rest):
+        calls.append((workers, orders, taken, copy.deepcopy(depots), rest))
+        return whole(workers, orders, taken, depots, *rest)
+
+    monkeypatch.setattr(_engine, "gig", keep)
+    mixed().run()
+    ((workers, orders, taken, depots, rest),) = calls
+    found = [whole(workers, orders, taken, copy.deepcopy(depots), *rest)]
+    depots.cells = np.zeros_like(depots.cells)
+    depots.zone, depots.only, depots.left = depots.zone[:0], depots.only[:0], depots.left[:0]
+    found.append(whole(workers, orders, taken, depots, *rest))
+    doors, sent = [], []
+    for (tour, origin, destination, departure), order, what, _ in found:
+        doors.append(np.column_stack([tour, order, origin, destination, departure])[what == 3])
+        sent.append(np.column_stack([tour, order, destination])[what == 2])
+    assert (found[0][2] == 1).any() and not (found[1][2] == 1).any()
+    np.testing.assert_array_equal(*doors)
+    np.testing.assert_array_equal(*sent)
+
+
+def test_workers_of_several_classes_are_one_pool(mixed):
+    model = mixed(number=80, classes=BIKES, lists=with_cars, **{"class": TWO_CLASSES})
+    model.run()
+    vehicles = model.vehicles.query("household_id >= 0")
+    assert vehicles.groupby("assignment_class", observed=True).size().to_dict() == {"car": 32, "ebike": 48}
+    assert vehicles["household_id"].is_unique
+    owned = read(model, "households")["cars"].loc[vehicles["household_id"]].to_numpy()
+    driven = (vehicles["assignment_class"] == "car").to_numpy()
+    assert (owned[driven] >= 1).all() and (owned[~driven] == 0).any()
+    bikes = vehicles[~driven]
+    assert bikes["electric"].all() and bikes["km"].max() <= 60
+    # Each trip has the minutes and km of its own class, and a class with a speed the same minutes all day
+    trips = model.trips.query("segment == 'riders'")
+    at = pd.Series(np.arange(len(model.zone_ids)), model.zone_ids)
+    for name in ("car", "ebike"):
+        mine = trips[trips["assignment_class"] == name]
+        assert set(mine["demand"].dropna()) == {"meals", "parcels"}
+        for period, some in mine.groupby("period", observed=True):
+            cells = at.loc[some["origin_id"]].to_numpy(), at.loc[some["destination_id"]].to_numpy()
+            for column, matrix in zip(("minutes", "km"), model.skims.road(name, period), strict=True):
+                np.testing.assert_allclose(some[column], matrix[cells], rtol=1e-6)
+    mine = trips[trips["assignment_class"] == "ebike"]
+    np.testing.assert_allclose(mine["minutes"], 3 * mine["km"], rtol=1e-5)
+
+
+def test_one_class_may_have_a_share(mixed):
+    model = mixed()
+    model.run()
+    trips = model.trips
+    model = mixed(**{"class": {"moto": {"share": 2}}})
+    model.run()
+    pd.testing.assert_frame_equal(model.trips, trips)
+
+
+@pytest.mark.parametrize(
+    "changes, message",
+    [
+        ({"class": {"moto": {"where": {"persons": 1}}}}, "class.moto: missing key 'share'"),
+        ({"class": {"bus": {"share": 1}}}, "riders.class"),
+        ({"class": TWO_CLASSES, "electric": 0.5}, "electric: with several classes"),
+        ({"class": {"car": {"share": 1, "where": {"persons": 9}}, "ebike": {"share": 1}}}, "riders.class.car: 30"),
+        ({"classes": {"car": {}, "ebike": {"speed": 0}}}, "speed"),
+        ({"max_stops": None}, "max_stops"),
+    ],
+)
+def test_classes_that_make_no_sense_are_refused(mixed, changes, message):
+    with pytest.raises(ValueError, match=message):
+        mixed(**{"classes": BIKES, "lists": with_cars} | changes)
+
+
+def test_a_class_with_a_speed_takes_no_times_of_a_period(mixed):
+    model = mixed(classes=BIKES, lists=with_cars, **{"class": TWO_CLASSES})
+    road = road_skim(read(model, "zones").reset_index(), 30.0)
+    model.skims.set_road("am", road, ["car"])
+    with pytest.raises(ValueError, match="class 'ebike' has a speed"):
+        model.skims.set_road("am", road, ["ebike"])

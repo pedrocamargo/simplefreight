@@ -13,7 +13,7 @@ import pyarrow.parquet as pq
 import yaml
 
 from simplefreight import _calibration, _fleets
-from simplefreight._settings import read_settings
+from simplefreight._settings import gig_classes, read_settings, works_for
 from simplefreight._simulation import CUSTOMERS, REASONS, Day, carriers, simulate
 from simplefreight._skims import Skims
 
@@ -44,8 +44,8 @@ class FreightModel:
     zone_ids : np.ndarray
         int64[Z], sorted.
     skims : Skims
-        Takes the times and distances: `set_road` for each period and, for goods, parcels, gig workers and
-        drivers' homes, `set_free_flow`.
+        Takes the times and distances: `set_road` for each period and, for goods, parcels, gig workers, drivers'
+        homes and classes with a `speed`, `set_free_flow`.
     """
 
     def __init__(self, settings: str | Path) -> None:
@@ -59,8 +59,8 @@ class FreightModel:
         """Simulate the day, which replaces that of the last run
 
         Before it, an error tells if a firm or depot has vehicles that the bans keep out of its own zone all day. After
-        it, warnings of the logger `simplefreight` tell if firms had too few vehicles for the deliveries: by how much
-        their fleets grew, where `max_growth` lets them, and how many deliveries still find none with time left.
+        it, warnings of the logger `simplefreight` tell if firms had too few vehicles for the deliveries, or orders too
+        few gig workers: by how much these grew, where `max_growth` lets them, and how many deliveries still find none.
         """
         self._inputs.set_rules(self.settings)
         self._day = simulate(self.settings, self._inputs, self.skims)
@@ -69,42 +69,64 @@ class FreightModel:
     def _warn_of_few_vehicles(self, day: Day) -> None:
         weight, of_firms = 1 / self.settings.replications, day.firm >= 0
         for c, name in enumerate(self.settings.classes):
-            mine = of_firms & (day.vehicle_class == c)
-            n, added = mine.sum(), (mine & day.added).sum()
-            if added:
-                logger.warning(
-                    "firms have too few %s for their deliveries: the fleet is now %.2f times as large, with %.0f more",
-                    name,
-                    n / (n - added),
-                    added * weight,
-                )
+            for who, what in (
+                (of_firms, "firms have too few %s for their deliveries: the fleet is"),
+                (~of_firms, "there are too few gig workers of class %s for their orders: they are"),
+            ):
+                mine = who & (day.vehicle_class == c)
+                n, added = mine.sum(), (mine & day.added).sum()
+                if added:
+                    more = " now %.2f times as large, with %.0f more"
+                    logger.warning(what + more, name, n / max(n - added, 1), added * weight)
         short = (day.undone_reason == REASONS.index("vehicles")) & (day.undone_base < 0)
-        for s, name in enumerate(self.settings.segments):
+        for s, (name, section) in enumerate(self.settings.segments.items()):
             if n := (short & (day.undone_segment == s)).sum():
+                on_demand, of = section["chain"] == "on_demand", name
+                if on_demand:  # the workers of the last of the segments that work for the orders grow for them
+                    of = [
+                        gig
+                        for gig, other in self.settings.segments.items()
+                        if other["chain"] == "gig" and name in works_for(other)
+                    ][-1]
                 logger.warning(
-                    "%.0f %s find no vehicle with time left; a larger max_growth of %s lets the fleets grow",
+                    "%.0f %s find no %s; a larger max_growth of %s lets %s grow",
                     n * weight,
                     name,
-                    " or ".join(self.settings.classes_of(name)),
+                    "gig worker in time" if on_demand else "vehicle with time left",
+                    " or ".join(self.settings.classes_of(of)),
+                    "their number" if on_demand else "the fleets",
                 )
-        self._warn_of_gig_workers(day)
+        self._warn_of_workers(day)
 
-    def _warn_of_gig_workers(self, day: Day) -> None:
+    def _warn_of_workers(self, day: Day) -> None:
         weight, out = 1 / self.settings.replications, np.bincount(day.vehicle, minlength=len(day.base)) > 0
+        segments, workers = self.settings.segments, day.household >= 0
         for c, name in enumerate(self.settings.classes):
-            of_class = [of for of in self.settings.segments.values() if of["chain"] == "gig" and of["class"] == name]
-            mine = (day.household >= 0) & (day.vehicle_class == c)
-            wanted, n, work = sum(of["workers"]["number"] for of in of_class), mine.sum(), (mine & out).sum()
+            wanted, chains = 0.0, set()
+            for section in segments.values():
+                if section["chain"] == "gig" and name in (classes := gig_classes(section)):
+                    total = sum(of["share"] for of in classes.values())
+                    wanted += section["workers"]["number"] * classes[name]["share"] / total
+                    chains |= {segments[of]["chain"] for of in works_for(section)}
+            mine = workers & (day.vehicle_class == c)
+            n, work = mine.sum(), (mine & out).sum()
             if n * weight < wanted - 1:
+                near = {"parcels": "the depots", "on_demand": "where orders are picked up"}
                 logger.warning(
-                    "%.0f of the %.0f gig workers with a %s are too far from the depots, or banned there or at home",
+                    "%.0f of the %.0f gig workers of class %s are too far from %s, or banned there or at home",
                     wanted - n * weight,
                     wanted,
                     name,
+                    " and ".join(text for chain, text in near.items() if chain in chains),
                 )
             if work < n:
+                brought = {"parcels": "parcels", "on_demand": "orders"}
                 logger.warning(
-                    "%.0f of the %.0f gig workers with a %s get no parcels", (n - work) * weight, n * weight, name
+                    "%.0f of the %.0f gig workers of class %s get no %s",
+                    (n - work) * weight,
+                    n * weight,
+                    name,
+                    " or ".join(text for chain, text in brought.items() if chain in chains),
                 )
 
     def _last(self) -> Day:
@@ -117,13 +139,12 @@ class FreightModel:
         """The vehicles of the last run, those that stay where they are included
 
         Those of firms have the `firm_id`, and those of parcel depots, -1 there and the `carrier`, the segment and the
-        column of the zones that names its depots. The cars of gig workers have the `carrier` that they work for, and
-        the `household_id` and `person_id` of the worker, -1 for the others and without a list of persons.
-        `base_zone_id` is the zone
-        of the firm, depot or home, and `number` tells the vehicles of a class of a firm or depot apart. A firm has the
-        same vehicles in every run, unless what the settings say of them changes. `electric` ones may stop in the zones
-        for them, and drive up to their range. Firms have the `added` ones only because the others were too few for the
-        deliveries, see `max_growth` in the settings.
+        column of the zones that names its depots. Those of gig workers have the `carrier` of the depot where they start
+        or load, missing if neither, and the `household_id` and `person_id` of the worker, -1 for the others and without
+        a list of persons. `base_zone_id` is the zone of the firm, depot or home, and `number` tells the vehicles of a
+        class of a firm or depot apart. A firm has the same vehicles in every run, unless what the settings say of them
+        changes. `electric` ones may stop in the zones for them, and drive up to their range. The `added` ones of firms,
+        and gig workers, are there only because the others were too few, see `max_growth` in the settings.
         `tours`, `stops`, `km` and `hours` are those of the day, and `weight` the number of vehicles that the row stands
         for, 1 without replications.
         """
@@ -162,7 +183,8 @@ class FreightModel:
         from `origin_id` to `end_zone_id`; `out_period` and `out_hour`, from 0 to 23, are those of the departure of its
         first trip, and `ret_period` and `ret_hour` of its last. `start_time` and `end_time` are clock hours, above 24
         after midnight. `daily_charge` is what the vehicle pays, in the tour that brings it to a charged zone.
-        `weight` is the number of tours that the row stands for, 1 without replications.
+        `stops` doesn't count those to pick an order up. `weight` is the number of tours that the row stands for, 1
+        without replications.
         """
         day, ids = self._last(), self.zone_ids
         first, last = np.flatnonzero(np.diff(day.tour, prepend=-1)), np.flatnonzero(np.diff(day.tour, append=-1))
@@ -194,9 +216,12 @@ class FreightModel:
     def trips(self) -> pd.DataFrame:
         """The trips of the last run, by tour and in order, with the column names of simpletour
 
-        `trip_id` counts from 1 within the tour. `customer` says if the trip goes to a `firm` or a `household`, whose
-        firm_id or household_id is `customer_id`; the last trip of a tour, and the first of a gig worker, to the depot,
-        go to neither and have -1. `period` and `hour`, from 0 to 23, are those of the departure, and `departure_time`
+        `trip_id` counts from 1 within the tour. `segment` is that of the tour, and `demand` that whose parcel, order,
+        delivery or service the trip is for, the same for services and goods. `customer` says if the trip goes to a
+        `firm` or a `household`, whose firm_id or household_id is `customer_id`. Trips to nobody have no `demand` and
+        -1: the last of a tour, and those of a gig worker to where they go first and to load parcels. A `pickup` goes to
+        who sends an order, and `waited` are the minutes from when an order asks for a worker until the trip brings it,
+        missing for all the others. `period` and `hour`, from 0 to 23, are those of the departure, and `departure_time`
         its clock hour, above 24 after midnight.
         """
         day, ids = self._last(), self.zone_ids
@@ -206,11 +231,14 @@ class FreightModel:
                 "trip_id": np.arange(len(day.tour)) - first[day.tour] + 1,
                 "tour_id": day.tour,
                 "segment": self._segment_names(day.segment[day.tour]),
+                "demand": self._segment_names(day.demand),
                 "assignment_class": self._class_names(day.vehicle_class[day.vehicle[day.tour]]),
                 "origin_id": ids[day.origin],
                 "destination_id": ids[day.destination],
                 "customer": pd.Categorical.from_codes(day.kind, CUSTOMERS),
                 "customer_id": self._customer_ids(day.kind, day.customer),
+                "pickup": day.pickup,
+                "waited": day.waited,
                 "period": self._period_names(day.period),
                 "hour": _hour(day.departure),
                 "departure_time": day.departure / 60,
@@ -222,15 +250,17 @@ class FreightModel:
 
     @property
     def undone(self) -> pd.DataFrame:
-        """The deliveries and parcels that nobody brings in the last run, with the `reason`
+        """The deliveries, parcels and orders that nobody brings in the last run, with the `reason`
 
-        - `banned`: every supplier or van that could bring it is banned in the zone.
+        - `banned`: every supplier, van or gig worker that could bring it is banned in the zone.
         - `range`: one is not, but it is electric and the zone is beyond its range.
-        - `vehicles`: no supplier near enough has a vehicle with time left for it.
-        - `far`: no supplier, or not the depot, is near enough to get there and back in the hours of a tour.
+        - `vehicles`: no supplier near enough has a vehicle with time left for it, or no gig worker can bring it in
+          time.
+        - `far`: no supplier, or not the depot, is near enough to get there and back in the hours of a tour, or nobody
+          who sends orders to bring it in time.
 
-        `zone_id`, `customer` and `customer_id` are who waits for it, and `base_zone_id` the zone of the depot, -1 for
-        deliveries.
+        `segment` of an order is that of orders. `zone_id`, `customer` and `customer_id` are who waits for it, and
+        `base_zone_id` the zone of the depot, -1 for deliveries and orders.
         """
         day, ids = self._last(), self.zone_ids
         return pd.DataFrame(
@@ -307,7 +337,7 @@ class FreightModel:
 
         One row per `segment`, `assignment_class` and `period`: `tours`, those that start in the period;
         `trips`, those that start in it; `vehicle_km`, their distance; and `charges_paid`, the daily charges of the
-        tours that start in it.
+        tours that start in it. A segment of orders has no vehicles, and no rows: its trips are those of gig workers.
         """
         day, weight = self._last(), 1 / self.settings.replications
         classes, n = list(self.settings.classes), len(self.periods)
@@ -342,9 +372,9 @@ class FreightModel:
         """Totals and averages of the last run by `segment` or by `class`
 
         `vehicle_days` are the vehicles that go out, of which some make more than one of the `tours`. `trip_km` is the
-        mean length of a trip, those from the start and to the end of the day included. By segment, `undone` are the
-        deliveries or parcels that nobody brings; by class, `vehicles` are all those of firms, depots and gig workers,
-        of which `added` are those of firms that had too few.
+        mean length of a trip, those from the start and to the end of the day included. By segment, without those of
+        orders, `undone` are the deliveries or parcels that nobody brings; by class, `vehicles` are all those of firms,
+        depots and workers, of which `added` are those that there are because the others were too few.
         """
         day, weight = self._last(), 1 / self.settings.replications
         group, names = self._groups(by)
@@ -374,6 +404,7 @@ class FreightModel:
             table.insert(1, "added", total(day.added, day.vehicle_class))
         else:
             table["undone"] = total(np.ones(len(day.undone_segment)), day.undone_segment)
+            table = table.loc[[name for name in names if self.settings.classes_of(name)]]
         return table
 
     def trip_matrices(self, period: str, by: str = "class") -> AequilibraeMatrix:
@@ -390,8 +421,9 @@ class FreightModel:
         cell = day.origin[now].astype(np.int64) * n + day.destination[now]
         cores = {}
         for i, name in enumerate(names):
-            trips = np.bincount(cell[of_trip == i], minlength=n * n)
-            cores[name] = trips.reshape(n, n) / self.settings.replications
+            if by == "class" or self.settings.classes_of(name):  # not orders, which gig workers bring
+                trips = np.bincount(cell[of_trip == i], minlength=n * n)
+                cores[name] = trips.reshape(n, n) / self.settings.replications
         matrix = AequilibraeMatrix(index=self.zone_ids)
         matrix.update(cores)
         return matrix
@@ -413,24 +445,30 @@ class FreightModel:
 
             - `vehicles`, of a class, scales those that firms have, without the `added` ones.
             - `vehicle_days` scales the share of the vehicles that `goes_out` for services, the `parcels`, or for goods
-              the `tours_a_day` of the class. Where more than all the vehicles would have to go out for services, firms
-              get more of them.
-            - `stops`, of goods and parcels, scales what customers get.
+              the `tours_a_day` of the class. For gig workers, it scales the `number` of `workers`. Where more than all
+              the vehicles would have to go out for services, firms get more of them.
+            - `stops`, of goods, parcels and orders, scales what customers get, those of a segment of orders being the
+              orders that are brought.
             - `km` scales the same shares and parcels, and for goods what customers receive. For services whose
               `vehicle_days` are a target too, or goods whose `stops` are, it scales the coefficients of time.
-            - `trip_km` scales the coefficients of time of the `customers` or `suppliers`, which parcels don't have.
+            - `trip_km` scales the coefficients of time of the `customers`, `suppliers`, gig `workers` or `pickups`, for
+              which it is the mean from the pick-up to the door. Parcels by van have none.
             - `stops_per_tour` shifts the constant of `go_on`, of services only.
             - `km_share`, with a column `period`, changes the start hours, of those that have a share: the part of the
               day's km that is of the trips that start in each period. Tours last hours, so that some profiles are out
-              of reach; the start hours are then the nearest, and stay close to those that they were.
+              of reach. Of the start hours about as near to the targets, it takes those that stray most smoothly from
+              the ones in the settings. Gig workers who bring orders drive when there are some, so this isn't for
+              them, and a segment of orders has only `stops` and `trip_km`.
             - `stops_share`, with a column `stops`, the fewest stops of each band from 1 on, changes the shares of
               `max_stops`, of goods whose firms have rounds of their own: the part of the tours with the stops of the
-              band. Rounds too long for a day are out of reach; the nearest iteration is then kept.
+              band. Rounds too long for a day are out of reach.
 
             `vehicles`, `vehicle_days` of services and `stops` may be of one `industry`, or `stops` of the `households`,
             and then move its rate alone. `vehicles` and `stops` may also be of a band of size: a column of the firms,
             such as `jobs`, with the smallest of the band. These move its power, that of the industry or of all.
         max_iterations : int
+            If targets are still missed after these, the iteration that is nearest to all of them together is kept, and
+            a warning names those that it misses.
         tolerance : float
             The largest relative error allowed or, of `km_share`, difference from the nearest share within reach; of
             `stops_share`, difference from the target; of `zone_stops`, the share of a segment's stops that another
@@ -457,7 +495,8 @@ class FreightModel:
 
         The volumes are those of an assignment of `trip_matrices(period, by="segment")` of the last run. Counts tell how
         much traffic there is, but not if it comes from more vehicles, more stops or longer trips: only the rates
-        change, the share of the vehicles that `goes_out`, what customers of goods receive and the `parcels`.
+        change: the share of the vehicles that `goes_out`, what customers of goods receive, the `parcels` and the
+        `number` of gig `workers`, with the orders that they bring.
 
         Parameters
         ----------

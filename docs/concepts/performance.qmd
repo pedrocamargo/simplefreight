@@ -24,8 +24,15 @@ by_firms = [found[zones, firms, most] for zones, firms in grid["firms"]]
 by_threads = sorted(
     (case for case in cases if [case["zones"], case["firms"]] == grid["threads"]), key=lambda case: case["threads"]
 )
-STYLES = [*((color, "o-") for color in COLORS), (COLORS[2], "o--")]  # parcels with gig workers as parcels, dashed
-CHAINS = {"services": "Services", "goods": "Goods", "parcels": "Parcels", "gig": "Parcels, with gig workers"}
+# Parcels with gig workers as parcels, dashed
+STYLES = [*((color, "o-") for color in COLORS), (COLORS[2], "o--"), ("#7c4dbd", "o-")]
+CHAINS = {
+    "services": "Services",
+    "goods": "Goods",
+    "parcels": "Parcels",
+    "gig": "Parcels, with gig workers",
+    "on_demand": "On demand",
+}
 
 
 def number(value):
@@ -66,9 +73,10 @@ print(
 ```
 
 The cities are made up: zones over a square of 40 km, straight roads, four periods, five households for each firm, and a
-segment of each [chain](index.qmd#chains). Gig workers bring a fifth of the parcels, and are timed together with the vans
-that bring the rest. Each time is the median of five runs, and has no traffic assignment in it.
-[How it was measured](#measured) is at the end.
+segment of each [chain](index.qmd#chains). Gig workers bring a fifth of the parcels, and are timed together with the
+vans that bring the rest. There is an order on demand for each ten households, and a gig worker for each four orders.
+Each time is the median of five runs, and has no traffic assignment in it. [How it was measured](#measured) is at the
+end.
 
 ## By size of the city {#size}
 
@@ -147,9 +155,11 @@ table(rows, header)
 - **Services:** every choice of a customer looks at all the zones, so the time grows with stops × zones.
 - **Goods:** every delivery looks at all the zones with suppliers. The savings of the tours add less.
 - **Parcels:** they choose no zone. The time is that of the tours, and grows with the stops.
-- **Gig workers:** what they add is mostly a draw for each household or person who may work, to choose those who do. So it
-  grows with the size of the list and with the zones, and hardly with the number of workers: 40 times as many took 0.1 s
-  more.
+- **Gig workers:** what they add to parcels is mostly a draw for each household or person who may work, to choose those
+  who do. So it grows with the size of the list and with the zones, and hardly with the number of workers.
+- **On demand:** every order looks at the zones that may send it, and at the gig workers near there. The orders are
+  given out one after another, as each depends on those before it, so more threads help less than for services and
+  goods.
 - **A fleet that [grows](goods.qmd#too-few)** plans the day of goods again with each size that it tries: three to
   five in our tests, for fleets that had to be 1.5 to 7 times as large.
 
@@ -165,13 +175,13 @@ What keeps it low:
 
 The trip matrices are most of it. They take 8 bytes for each pair of zones, period and class of vehicles, and the tables
 above are for those of all four periods at once. So make them period by period, as the assignment needs them. For the
-city of 4,000 zones and 400,000 firms, with three classes:
+city of 4,000 zones and 400,000 firms, with four classes:
 
 | Highest memory | GB |
 | --- | ---: |
-| The day, without trip matrices | 1.4 |
-| With the matrices of one period at a time | 2.1 |
-| With those of all four periods | 3.2 |
+| The day, without trip matrices | 1.6 |
+| With the matrices of one period at a time | 2.7 |
+| With those of all four periods | 4.3 |
 
 The skims are next: 4 bytes for time and 4 for distance, for each pair of zones and period, and again for free flow. For
 4,000 zones that is 128 MB each, or 0.6 GB here. Classes with skims of their own need as much again, so those that share
@@ -187,13 +197,17 @@ factors are held at a time.
 table(list(results["computer"].items()), ["Computer", ""])
 busy = [case["cpu_before"] for case in cases]
 print(
-    f"\nEach case ran in a process of its own. Before each, other programs used {min(busy):.0f}% to {max(busy):.0f}% of "
-    "the processor."
+    "\nEach case ran in a process of its own. Before each, other programs used at most "
+    f"{max(max(busy), 1):.0f}% of the processor."
 )
 ```
 
-[`benchmarks/speed.py`](https://github.com/pedrocamargo/simplefreight/blob/main/benchmarks/speed.py) makes the cities and
-writes the results that this page reads, in about twenty minutes:
+The computer is a virtual machine, on a processor with six fast cores and eight slow ones. The benchmark kept to the 12
+threads of the fast ones, with `taskset -c 0-11`. On all 16 threads, the day of the city above took from 3.0 to 4.2
+seconds from one run to the next, instead of 3.2, as the fast cores then wait for the slow ones.
+
+[`benchmarks/speed.py`](https://github.com/pedrocamargo/simplefreight/blob/main/benchmarks/speed.py) makes the cities
+and writes the results that this page reads, in about half an hour:
 
 ```bash
 python benchmarks/speed.py            # on an idle computer

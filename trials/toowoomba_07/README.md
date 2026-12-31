@@ -1,5 +1,8 @@
 # Truck and road changes on Toowoomba 0.7
 
+**The model copies of this trial, `project/`, `deploy/`, `notebooks/`, `development/`, `reports/`, `data/` and `runs/`, were deleted on 31 December 2026.** The model is `Models/toowoomba_07`; a script that reads a copy
+needs a new one. Small results of its runs are in `work/run_results`.
+
 The four changes found in `../toowoomba`, tried on a copy of `Models/toowoomba_07` and **installed there on 29 December
 2026**, with `runs/final` as its final run.
 

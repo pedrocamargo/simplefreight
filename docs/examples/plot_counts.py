@@ -30,8 +30,10 @@ from run.simplefreight_aequilibrae import link_volumes  # noqa: E402 # ty: ignor
 
 project = Project.open(root)
 model = project.run["freight_model"]()
-# Counts don't tell the cars of gig workers from those of residents, so that segment keeps its rates
-segments = {name: section for name, section in model.settings.segments.items() if name != "gig"}
+# Counts don't tell the vehicles of gig workers from those of residents, so their number and the orders stay
+segments = {
+    name: section for name, section in model.settings.segments.items() if section["chain"] not in ("gig", "on_demand")
+}
 
 
 # %%
