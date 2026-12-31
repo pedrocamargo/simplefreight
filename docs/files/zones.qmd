@@ -6,31 +6,27 @@ execute:
   echo: false
 ---
 
-A row per zone, with `zone_id`, a whole number that is not repeated, and any numeric columns. Firms and households are in
-[lists of their own](../concepts/firms.qmd), so few of the columns are used:
+One row per zone, with a unique integer `zone_id` and any numeric columns. Because firms and households live in [separate tables](../concepts/firms.qmd), only a few columns are read:
 
 | Column | Named by | Meaning |
 | --- | --- | --- |
-| one per parcel carrier | [`carriers`](settings.qmd#parcels) | the `zone_id` of the depot that serves the zone |
-| a share, optional | `electric` of a [parcel segment](settings.qmd#parcels) | the share of the vans of the depot in the zone that is electric |
-| `stop_weight_<segment>`, optional | `weight` of the [customers](settings.qmd#customers) | what [`calibrate(zone_stops=True)`](../concepts/calibration.qmd#zone-stops) writes |
+| one per parcel carrier | [`carriers`](settings.qmd#parcels) | `zone_id` of the depot serving the zone |
+| a share, optional | `electric` of a [parcel segment](settings.qmd#parcels) | electric share of vans at the depot in this zone |
+| `stop_weight_<segment>`, optional | `weight` of [customers](settings.qmd#customers) | column written by [`calibrate(zone_stops=True)`](../concepts/calibration.qmd#zone-stops) |
 
-In an AequilibraE project, `zone_id` is also the id of the zone's centroid in the network.
+In an AequilibraE project, `zone_id` matches the network centroid ID.
 
 ## In the project's database
 
-Keep every total and variable by zone in the `zones` table of the project's database, as simpletour does, and nowhere else.
-The settings only name the table:
+Store all zonal totals and attributes in the project database's `zones` table, matching simpletour. The settings reference that table directly:
 
 ```yaml
 zones: {database: ../project_database.sqlite, table: zones}
 ```
 
-The zones then are in one place, with their geometry and a description of each column, and the freight and the residents'
-models read the same table. That includes the jobs by industry, the floor area and the other totals that
-[synthetic firms](../synthesis/index.qmd) are made from: a second copy in a file sooner or later says something else.
+Keeping one table with geometry and column descriptions means the freight and resident models read identical data, including jobs by industry, floor area and other totals used to [synthesise firms](../synthesis/index.qmd), avoiding drift between copies.
 
-The columns of the example that its freight model names:
+Zone columns referenced by the example model:
 
 ```{python}
 #| output: asis
@@ -50,7 +46,7 @@ for name in used:
 
 ## In a file
 
-Without an AequilibraE project, a `.csv` or `.parquet` file does as well:
+Without an AequilibraE project, use a `.csv` or `.parquet` file:
 
 ```yaml
 zones: zones.parquet

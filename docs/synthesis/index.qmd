@@ -3,14 +3,13 @@ title: "Synthetic firms"
 ---
 
 
-Simplefreight requires a [list of firms](../concepts/firms.qmd) to simulate commercial vehicle movements within a modelling area.
-Empirical evidence shows that jobs alone do not tell the whole story about how many shipments start/arrive at a company.
-A hundred jobs in one factory and a hundred jobs in thirty shops don't get the same deliveries, because shipments
-get larger with the flow of goods and not only more frequent [@combes2012].
+simplefreight requires a [list of firms](../concepts/firms.qmd) to simulate commercial vehicle movements. Employment
+totals alone understate variation in delivery activity: 100 jobs in one factory generate different shipment patterns
+from 100 jobs across 30 shops, because higher goods flows increase both shipment size and frequency [@combes2012].
 
-Few places publish such a list. [](`~simplefreight.synthesis.synthesise_firms`) makes them from the tables that you have. It is
-the counterpart of simpletour's [synthetic
-populations](https://pedrocamargo.github.io/simpletour/synthesis/index.html), and needs no sample of real firms:
+Because public firm registers are rare, [](`~simplefreight.synthesis.synthesise_firms`) builds the list from aggregate
+tables without needing a micro-sample, paralleling simpletour's
+[synthetic populations](https://pedrocamargo.github.io/simpletour/synthesis/index.html):
 
 ```python
 from simplefreight.synthesis import synthesise_firms
@@ -18,36 +17,36 @@ from simplefreight.synthesis import synthesise_firms
 firms = synthesise_firms(jobs, sizes=sizes, firms=number_of_firms)
 ```
 
-The result has a row per firm: `firm_id`, `zone_id`, `industry` and `jobs`. A firm here is a workplace, so a chain has
-one for each of its shops. [Floor area](variables.qmd) and other measures can be added to it.
+The output has one row per firm (`firm_id`, `zone_id`, `industry`, `jobs`). Each row represents a single workplace, so a
+multi-site chain appears once per shop. [Floor area](variables.qmd) and other attributes can be added afterwards.
 
 ## What you need {#levels}
 
-At the least, the jobs or the firms of the region by industry, a measure to share them among the zones, and the sizes of
-firms in a similar region. Every table that you add makes the result better:
+At minimum, provide regional jobs or firm counts by industry, a zonal allocation measure, and a firm size distribution
+from a similar region. Adding finer tables improves accuracy:
 
 | You have | Give |
 | --- | --- |
-| a list of all firms, with their jobs or a size band | `known` |
-| jobs and number of firms by zone | `jobs` and `firms` by zone, `sizes` |
-| jobs by zone, and firms by size for larger areas, such as postcodes or municipalities | `jobs` by zone, `firms` and `sizes` by area, `areas` |
-| jobs by zone, and firms by size for the region | `jobs` by zone, `firms` and `sizes` of the region |
-| jobs by zone, and nothing on firms | `jobs` by zone, `sizes` of a similar region |
-| firms by zone, and nothing on jobs | `firms` by zone, `sizes` |
-| only totals of areas or of the region | `jobs` or `firms` by area or for the region, `sizes`, `attraction` |
-| a list of the largest firms, besides any of these | add `known` |
+| full list of firms with jobs or size bands | `known` |
+| jobs and firm counts by zone | `jobs` and `firms` by zone, `sizes` |
+| jobs by zone, plus firms by size for larger areas (e.g. postcodes or municipalities) | `jobs` by zone, `firms` and `sizes` by area, `areas` |
+| jobs by zone, plus regional firms by size | `jobs` by zone, regional `firms` and `sizes` |
+| jobs by zone only | `jobs` by zone, `sizes` from a similar region |
+| firm counts by zone only | `firms` by zone, `sizes` |
+| area or regional totals only | `jobs` or `firms` by area or region, `sizes`, `attraction` |
+| list of the largest firms alongside any of the above | add `known` |
 
-- **`jobs` and `firms`** are tables with a column per industry. Name their index `zone_id` or `area_id`. A Series by
-  industry is for the whole region.
-- **`sizes`** counts firms by size band, with a column per band named by its fewest jobs: `1, 5, 10, 20, 50`. Its index
-  is the industry, or `area_id` and industry, and a Series by band is for all industries. Any bands will do, if at least
-  three have firms. Only the shares matter, so you may borrow them.
-- **`attraction`** is any measure of the zones: floor area, points of interest, all jobs or, for want of better,
-  population. It may have a column per industry.
-- **Industries** are yours: as many as your tables share, or one for all.
+- **`jobs` and `firms`**: tables with one column per industry, indexed by `zone_id` or `area_id` (or a Series by industry
+  for regional totals).
+- **`sizes`**: firm counts by size band, with columns named by each band's lower bound (`1, 5, 10, 20, 50`). Index by
+  industry, or by `area_id` and industry, or pass a Series by band for all industries. Any band boundaries work provided
+  at least three bands contain firms. Because only shares are used, distributions can be borrowed from another region.
+- **`attraction`**: any zonal weight (floor area, points of interest, total jobs or population), optionally with one
+  column per industry.
+- **Industries**: any classification shared across your tables, or a single combined industry.
 
-In an AequilibraE project, keep the tables by zone as columns of its [`zones` table](../files/zones.qmd#in-the-projects-database),
-and read them from there:
+In an AequilibraE project, store zonal tables as columns in the
+[`zones` table](../files/zones.qmd#in-the-projects-database) and read them directly:
 
 ```python
 import sqlite3
@@ -58,109 +57,109 @@ with closing(sqlite3.connect("project_database.sqlite")) as connection:
 jobs = zones.rename(columns=lambda name: name.removeprefix("jobs_"))
 ```
 
-Count a firm without employees as a firm of one job, and that job in `jobs`. They are often most of the firms
-in construction and services, and many registers leave them out.
+Count sole traders (firms without employees) as one-job firms and include that job in `jobs`. They often form the
+majority of firms in construction and services, and many business registers omit them.
 
 ## What each table is worth {#error}
 
-We removed the firms of the Rhône, the department of Lyon, and made them again from fewer and fewer tables. The error
-is that of the trips by zone and industry, if a firm makes trips in proportion to the square root of its jobs, with the
-same total of each industry in all cases. The firms are from [Insee's
-Sirene](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret)
-(December 2026): 54,663 workplaces in 756 zones and 277 areas, most of them municipalities.
+We tested accuracy by hiding the firms of the Rhône (Lyon's department) and regenerating them from progressively sparser
+inputs. Error is measured on trips by zone and industry, assuming each firm generates trips in proportion to the square
+root of its jobs and holding regional industry totals fixed. Ground truth comes from
+[Insee's Sirene](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret)
+(December 2026): 54,663 workplaces across 756 zones and 277 areas (mostly municipalities).
 
 | Tables | Error |
 | --- | ---: |
-| jobs and firms by zone, sizes of the region | 6% |
-| the same, with four size bands instead of nine | 7% |
-| the same, with the sizes of firms in Brazil | 9% |
-| jobs by zone, firms by size and area, all firms of 250 jobs or more known | 18% |
+| jobs and firms by zone, regional sizes | 6% |
+| same, with four size bands (vs nine) | 7% |
+| same, with firm sizes from Brazil | 9% |
+| jobs by zone, firms by size and area, all firms with 250+ jobs known | 18% |
 | jobs by zone, firms by size and area | 23% |
 | firms by zone, no jobs | 30% |
-| jobs by zone, firms by size for the region | 39% |
-| jobs by zone, sizes of firms in Brazil | 42% |
-| jobs by area, shared by all jobs of each zone | 47% |
-| jobs of the region, shared by all jobs of each zone | 71% |
-| *no firms: the same trips per job everywhere* | *45%* |
-| *no firms: trips per job of each area* | *28%* |
+| jobs by zone, regional firms by size | 39% |
+| jobs by zone, firm sizes from Brazil | 42% |
+| jobs by area, allocated by total zonal jobs | 47% |
+| regional jobs, allocated by total zonal jobs | 71% |
+| *no firms: uniform trips per job* | *45%* |
+| *no firms: area-specific trips per job* | *28%* |
 
-What we take from it:
+Key takeaways:
 
-- **Look for the number of firms in each zone first.** It is worth more than all the rest. The sizes can come from
-  another country.
-- **Without firms by zone or small area, synthetic firms add little** to a rate per job. They still give you the sizes
-  for rates that differ by size.
-- **Where only jobs are by zone, the place of each firm is a draw.** Run a few seeds and take the mean of the zone
-  columns: with five, the 23% becomes 18%, and the 39% becomes 30%.
+- **Prioritise zonal firm counts.** They improve accuracy more than any other input; size distributions can even be
+  borrowed from another country.
+- **Without firm counts by zone or small area, synthesis adds little** over a flat rate per job, though it still
+  supplies firm sizes when trip rates vary by size.
+- **When only jobs are known by zone, firm placement is stochastic.** Averaging zonal outputs across five seeds reduces
+  the 23% error to 18% and the 39% error to 30%.
 
-Your region will differ. Sirene gives size bands and not jobs, so the truth of this test is itself rounded.
+Results will vary by region. Because Sirene reports size bands only, the reference data in this test is itself rounded.
 
 ## Where to look {#sources}
 
 | Country | Firms | Jobs by zone |
 | --- | --- | --- |
-| Australia | Counts of Australian Businesses (ABS): by SA2, industry and size; a chain counts once | the Census, by place of work |
-| Brazil | RAIS: every formal workplace, with industry, jobs and postcode | the same |
-| France | Sirene: every workplace, with industry, size band and address | the same, from the bands |
+| Australia | Counts of Australian Businesses (ABS): by SA2, industry and size (counts each chain once) | Census, by place of work |
+| Brazil | RAIS: every formal workplace, with industry, jobs and postcode | same |
+| France | Sirene: every workplace, with industry, size band and address | same, derived from bands |
 | United States | County and ZIP Code Business Patterns: by industry and size | LODES, by census block and industry group |
-| Elsewhere | the business register or the economic census; the World Bank's Enterprise Surveys, for sizes | the census, by place of work |
+| Elsewhere | business register or economic census; World Bank Enterprise Surveys for sizes | census, by place of work |
 
-For the `attraction`, maps cover the whole world: the places and buildings of OpenStreetMap and Overture Maps, and the
-volume of non-residential buildings of the Global Human Settlement Layer. Permits, chambers of commerce and the lists of
-industrial estates name the `known` large firms.
+For `attraction`, global map layers work anywhere: places and buildings from OpenStreetMap and Overture Maps, or
+non-residential building volume from the Global Human Settlement Layer. Permits, chambers of commerce and industrial
+estate directories identify `known` large firms.
 
-Check what your source counts. Companies are not workplaces, and registers leave out informal firms.
+Verify what each source counts: enterprise registers count legal companies separately from physical workplaces, and
+formal registers omit informal firms.
 
 ## Which groups of firms {#segments}
 
-Industry and size are the two that matter. In a survey of 1,500 establishments of Bordeaux, 72 classes of activity and
-size explained 55% of the variance of their deliveries and pick-ups [@patier2009]. Two finer splits are worth their
-trouble if your tables have them:
+Industry and size explain most variation. In a survey of 1,500 Bordeaux establishments, 72 activity-and-size classes
+explained 55% of the variance in deliveries and pick-ups [@patier2009]. Two further splits are worthwhile when your tables
+support them:
 
-- warehouses, shops and offices of the same industry, as industries of their own;
-- firms without employees, as the size of one job.
+- separating warehouses, shops and offices within the same industry into distinct industries;
+- isolating sole traders as a one-job size band.
 
-Density matters too, but the model has it already, in the times between the zones.
+Spatial density also matters, and the model already captures it through inter-zonal travel times.
 
 ## How it works {#method}
 
-**Sizes within bands.** The sizes of workplaces follow a lognormal distribution closely [@kondo2023]. One is fitted to
-the bands of each industry, to share each band among its sizes. It also gives the last band, which has no upper limit, a
-mean.
+**Sizes within bands.** Workplace sizes closely follow a lognormal distribution [@kondo2023]. Fitting one to each
+industry's bands disaggregates counts within each band and sets a mean for the open-ended top band.
 
-**Firms by zone known.** Each zone gets the sizes that are the nearest to those of its area, $q(s)$, and still give the
-zone its firms and its jobs. Nearest in relative entropy, which is the principle behind the usual fitting to totals and
-population synthesis without a sample [@barthelemy2013]:
+**Known firm counts by zone.** Each zone receives the size distribution closest in relative entropy to its area
+distribution $q(s)$ that matches the zone's firm count and jobs, following standard sample-free population synthesis
+[@barthelemy2013]:
 
 $$p_z(s) \propto a(s)\, q(s)\, e^{\theta_z s}$$
 
-$\theta_z$ gives the zone its mean size. The factors $a(s)$, the same in all zones of an area, give the area its firms
-of each size.
+Here $\theta_z$ matches the zone's mean size, while the area-wide factors $a(s)$ match the area's counts in each size
+band.
 
-**Firms by area or region known.** The sizes of an area's firms come from the same formula. Its firms then take
-zones, the largest first, in proportion to the jobs that are still free in each zone, and only where they fit.
+**Known firm counts by area or region.** Area-level firm sizes come from the same formula. Firms are then assigned to
+zones from largest to smallest, in proportion to remaining available jobs in zones where they fit.
 
-**In both.** The jobs of a zone's firms are scaled, so every zone has exactly its jobs. A zone with jobs has a firm
-even if your table says none, and a firm has at least one job. Known firms stay as they are.
+**In both cases.** Firm jobs are scaled so every zone hits its exact job total. Any zone with jobs receives at least one
+firm even if the firm table lists zero, and every firm has at least one job. Known firms remain unchanged.
 
-**Draws** are evenly spaced, and [keyed](../concepts/keyed-draws.qmd) by the seed, the industry, and the zone or area.
-Other industries never change them. With firms by zone, a change in one zone hardly moves the firms of others. Without,
-it moves many.
+**Draws** are evenly spaced and [keyed](../concepts/keyed-draws.qmd) by seed, industry, and zone or area, keeping
+industries independent. With zonal firm counts, changing one zone barely affects others; without them, changes propagate
+more widely.
 
 ## Scenarios {#scenarios}
 
-For a scenario with more jobs, give the firms of the base as `known`. They stay as they are, and only the new jobs get
-new firms:
+For a growth scenario, pass base-year firms as `known`. Existing firms stay unchanged and new firms are synthesised only
+for the added jobs:
 
 ```python
 future = synthesise_firms(future_jobs, sizes=sizes, known=firms)
 ```
 
-A region of 370,000 firms and 4,000 zones takes about 7 seconds with firms by zone, and less than 1 without.
+A region with 370,000 firms and 4,000 zones runs in about 7 seconds with zonal firm counts, and under 1 second without.
 
 ## In the model {#model}
 
-Write the list beside the settings and name it there. Its industries are those that the settings use:
+Save the list beside the settings file and reference it there, matching the industry names used in settings:
 
 ```python
 firms.to_csv("freight/firms.csv", index=False)
@@ -170,6 +169,5 @@ firms.to_csv("freight/firms.csv", index=False)
 firms: firms.csv
 ```
 
-How vehicles, deliveries and customers grow with the size of a firm is a setting, the
-[`jobs_power`](../concepts/firms.qmd#size). The [example](../examples/synthetic_firms.ipynb) goes from the jobs of a
-town to a simulated day.
+[`jobs_power`](../concepts/firms.qmd#size) controls how vehicles, deliveries and customers scale with firm size. The
+[example](../examples/synthetic_firms.ipynb) walks from town-level jobs to a simulated day.

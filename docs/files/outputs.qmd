@@ -1,19 +1,15 @@
 ---
 title: "Outputs"
-description: "The vehicles, tours, trips, undone stops, charging and summary of a run, column by column."
+description: "Columns of the vehicle, tour, trip, undone-stop, charging and summary outputs."
 ---
 
-[`write_outputs`](`simplefreight.FreightModel.write_outputs`) writes Parquet files. They follow those of simpletour: ids and
-names, never positions; the same names for the columns that mean the same; and the seed in the metadata. They can go in
-the same folder, `demand_results/`, as their names differ.
+[`write_outputs`](`simplefreight.FreightModel.write_outputs`) writes Parquet files following simpletour conventions: columns store explicit IDs and names, shared fields reuse the same column names, and file metadata records the random seed. Filenames differ from simpletour's, so both can share `demand_results/`.
 
-In a feedback loop, `iteration=3` adds `_iter_03` to the names.
+In a feedback loop, `iteration=3` appends `_iter_03` to each filename.
 
-`weight` is how many vehicles, tours, trips or stops a row stands for. It is 1 without
-[replications](../concepts/keyed-draws.qmd#replications), but sum it rather than count rows.
+`weight` gives how many vehicles, tours, trips or stops a row represents. Always sum `weight` for totals (it equals 1 without [replications](../concepts/keyed-draws.qmd#replications)).
 
-Join any of them to the [firms](firms.qmd) by `firm_id` for results by industry and size, and the trips to the
-[households](households.qmd) by `customer_id`:
+Join any table to [firms](firms.qmd) on `firm_id` for results by industry or size, and join trips to [households](households.qmd) on `customer_id`:
 
 ```python
 firms = pd.read_csv("freight/firms.csv", index_col="firm_id")
@@ -24,105 +20,97 @@ owned.groupby(owned.firm_id.map(firms.industry)).km.sum()
 
 ## vehicles {#vehicles}
 
-A row per vehicle, those that stay where they are included. Also in `model.vehicles`.
+One row per vehicle, including idle vehicles. Also in `model.vehicles`.
 
 | Column | Meaning |
 | --- | --- |
-| `vehicle_id` | from 0; the tours name it |
-| `assignment_class` | its class |
-| `firm_id` | the firm that has it, or −1 for a van of a parcel depot or the vehicle of a gig worker |
-| `household_id`, `person_id` | those of a gig worker, or −1 for the others; `person_id` is −1 without a list of persons |
-| `carrier` | of a depot, or of the depot where a gig worker starts or loads: the segment of the parcels and the carrier, such as `parcels: depot_post`; empty for the others |
-| `base_zone_id`, `number` | the zone of the firm, depot or home, and which of its vehicles of the class it is, from 1 |
-| `electric` | true or false |
-| `added` | true if it is there only because the firms had [too few](../concepts/goods.qmd#too-few) for the deliveries, or because there were [too few gig workers](../concepts/gig.qmd#too-few) |
-| `tours`, `stops`, `km`, `hours` | those of its day |
-| `weight` | the vehicles that it stands for |
+| `vehicle_id` | 0-based ID referenced by tours |
+| `assignment_class` | vehicle class |
+| `firm_id` | owning firm, or −1 for a parcel-depot van or gig-worker vehicle |
+| `household_id`, `person_id` | gig worker's IDs, or −1 for other vehicles (`person_id` is −1 without a persons file) |
+| `carrier` | parcel segment and carrier of the depot (or where a gig worker starts or loads), e.g. `parcels: depot_post`; empty otherwise |
+| `base_zone_id`, `number` | zone of the firm, depot or home, and 1-based vehicle number within that owner and class |
+| `electric` | `true` or `false` |
+| `added` | `true` if added because firms had [too few vehicles](../concepts/goods.qmd#too-few) for deliveries or there were [too few gig workers](../concepts/gig.qmd#too-few) |
+| `tours`, `stops`, `km`, `hours` | daily totals for the vehicle |
+| `weight` | vehicles represented by this row |
 
-A firm and `number` name the same vehicle in every run, but `vehicle_id` may change.
+A firm and `number` identify the same vehicle across runs; `vehicle_id` may change.
 
 ## vehicle_tours {#tours}
 
-A row per tour, also in `model.tours`.
+One row per tour. Also in `model.tours`.
 
 | Column | Meaning |
 | --- | --- |
-| `tour_id` | from 0 |
-| `segment` | the segment; for a gig worker, that of the gig deliveries |
-| `vehicle_id`, `assignment_class`, `firm_id`, `base_zone_id`, `electric` | those of the vehicle |
-| `origin_id`, `end_zone_id` | where the tour starts and ends |
-| `out_period`, `out_hour` | of the departure of the first trip |
-| `ret_period`, `ret_hour` | of the departure of the last trip |
-| `start_time`, `end_time` | clock hours, above 24 after midnight |
-| `stops` | the stops of the tour, without those to pick an order up |
-| `km` | the distance of all its trips |
-| `daily_charge` | what the vehicle paid, in the tour that brought it to a charged zone |
-| `weight` | the tours that it stands for |
+| `tour_id` | 0-based ID |
+| `segment` | segment name (for a gig worker, the gig segment) |
+| `vehicle_id`, `assignment_class`, `firm_id`, `base_zone_id`, `electric` | copied from the vehicle |
+| `origin_id`, `end_zone_id` | start and end zones of the tour |
+| `out_period`, `out_hour` | departure period and hour of the first trip |
+| `ret_period`, `ret_hour` | departure period and hour of the last trip |
+| `start_time`, `end_time` | clock hours (above 24 after midnight) |
+| `stops` | stops on the tour, excluding order pickups |
+| `km` | total distance across all trips in the tour |
+| `daily_charge` | daily charge paid, recorded on the tour that entered a charged zone |
+| `weight` | tours represented by this row |
 
 ## vehicle_trips {#trips}
 
-A row per trip, by tour and in order, also in `model.trips`.
+One row per trip, ordered within each tour. Also in `model.trips`.
 
 | Column | Meaning |
 | --- | --- |
-| `trip_id` | from 1 in each tour; the last one goes to where the tour ends |
-| `tour_id` | of the tours |
-| `segment` | that of the tour |
-| `demand` | the segment whose parcel, order, delivery or service the trip is for, which is `segment` for services and goods; empty for trips to nobody: the last one of a tour and, of a gig worker, to where they start and to a depot |
-| `assignment_class` | that of the tour |
-| `origin_id`, `destination_id` | zones |
-| `customer`, `customer_id` | `firm` or `household`, and its `firm_id` or `household_id`; empty and −1 for trips to nobody |
-| `pickup` | true for a trip to pick an order up, whose customer is who sends it |
-| `waited` | for a trip that brings an order on demand, the minutes since it was asked for; empty for all others |
-| `period`, `hour` | of the departure |
-| `departure_time` | clock hour, above 24 after midnight |
-| `minutes`, `km` | of the trip |
-| `weight` | the trips that it stands for |
+| `trip_id` | 1-based index within the tour; the final trip goes to `end_zone_id` |
+| `tour_id` | tour ID |
+| `segment` | tour segment |
+| `demand` | segment whose parcel, order, delivery or service the trip serves (equals `segment` for services and goods); empty for non-customer legs (final return trip, or a gig worker's trip to their start location or depot) |
+| `assignment_class` | tour vehicle class |
+| `origin_id`, `destination_id` | origin and destination zones |
+| `customer`, `customer_id` | `firm` or `household` and its `firm_id` or `household_id`; empty and −1 for non-customer legs |
+| `pickup` | `true` for an order-pickup trip, where `customer` is the sender |
+| `waited` | minutes from order request to delivery for on-demand orders; empty otherwise |
+| `period`, `hour` | departure period and clock hour |
+| `departure_time` | departure clock hour (above 24 after midnight) |
+| `minutes`, `km` | trip duration and distance |
+| `weight` | trips represented by this row |
 
 ## vehicle_undone {#undone}
 
-A row per delivery, parcel or order that nobody brings, also in `model.undone`. Services have none, as their vehicles find other
-customers. A run without any writes no file.
+One row per unserved delivery, parcel or order. Also in `model.undone`. Services produce none because their vehicles select alternative customers. Omitted when empty.
 
 | Column | Meaning |
 | --- | --- |
-| `segment` | that of the work; for an order, its segment of on-demand deliveries |
-| `reason` | see below |
-| `base_zone_id` | the zone of the depot that has the parcel; −1 for a delivery or order, which has no supplier |
-| `zone_id`, `customer`, `customer_id` | where and for whom |
-| `weight` | the stops that it stands for |
+| `segment` | work segment (for an order, the on-demand segment) |
+| `reason` | failure code (see below) |
+| `base_zone_id` | parcel depot zone, or −1 for deliveries and orders (no fixed supplier) |
+| `zone_id`, `customer`, `customer_id` | customer zone, type and ID |
+| `weight` | unserved stops represented by this row |
 
 | `reason` | |
 | --- | --- |
-| `banned` | no vehicle of a supplier near enough, or of the depot, [may go there](../concepts/policies.qmd#bans) |
-| `range` | it is beyond the [range](../concepts/policies.qmd#range) of the electric vehicles that could bring it, and no other may |
-| `vehicles` | no vehicle has time for it, as they are [too few](../concepts/goods.qmd#too-few), or [no gig worker](../concepts/gig.qmd#too-few) can bring it in time |
-| `far` | no supplier, or not the depot, is near enough for a tour within `max_hours`; or nobody who sends orders is near enough for `max_minutes` |
+| `banned` | no vehicle from a nearby supplier or the depot is [permitted there](../concepts/policies.qmd#bans) |
+| `range` | beyond the [range](../concepts/policies.qmd#range) of eligible electric vehicles, with no other vehicle permitted |
+| `vehicles` | no vehicle has time available ([too few fleet vehicles](../concepts/goods.qmd#too-few) or [too few gig workers](../concepts/gig.qmd#too-few) to arrive in time) |
+| `far` | no supplier or depot can complete a tour within `max_hours`, or no sender can deliver within `max_minutes` |
 
 ## Charging {#charging}
 
-[`model.charging()`](`simplefreight.FreightModel.charging`) gives a table with `assignment_class`, `zone_id`, `hour` and
-`kwh`, for the classes with `kwh_per_km` ([concept](../concepts/policies.qmd#charging)). `write_outputs` doesn't write it.
+[`model.charging()`](`simplefreight.FreightModel.charging`) returns `assignment_class`, `zone_id`, `hour` and `kwh` for classes with `kwh_per_km` ([concept](../concepts/policies.qmd#charging)). `write_outputs` omits it.
 
 ## vehicle_summary {#summary}
 
-With `summary=True`, a row per segment, class and period, also from [`summary`](`simplefreight.FreightModel.summary`).
-On-demand segments have no vehicles, and so no rows: their orders are in the trips of gig workers, by `demand`.
+Written when `summary=True` (also via [`summary`](`simplefreight.FreightModel.summary`)), with one row per segment, class and period. On-demand segments have no vehicles and no rows here; their orders appear under gig-worker trips via `demand`.
 
 | Column | Meaning |
 | --- | --- |
 | `segment`, `assignment_class`, `period` | |
-| `tours` | those that start in the period |
-| `trips`, `vehicle_km` | of the trips that start in it |
-| `charges_paid` | the daily charges of the tours that start in it |
+| `tours` | tours starting in the period |
+| `trips`, `vehicle_km` | trips starting in the period and their km |
+| `charges_paid` | daily charges on tours starting in the period |
 
-[`totals`](`simplefreight.FreightModel.totals`) gives the whole day by segment or by class: `vehicle_days` (vehicles
-that go out), `tours`, `stops`, `stops_per_tour`, `km`, `trip_km` (mean length of a trip), `hours`, `daily_charges`,
-`undone` (stops that nobody makes, by segment only), `vehicles` (all of them, by class only) and `added` (those of them that
-are there because the others were too few, by class only).
+[`totals`](`simplefreight.FreightModel.totals`) aggregates the whole day by segment or class: `vehicle_days` (active vehicles), `tours`, `stops`, `stops_per_tour`, `km`, `trip_km` (mean trip length), `hours`, `daily_charges`, `undone` (unserved stops, by segment only), `vehicles` (all vehicles, by class only) and `added` (extra vehicles added when fleets were too small, by class only).
 
 ## Matrices
 
-[`trip_matrices`](`simplefreight.FreightModel.trip_matrices`) gives the trips of a period as an AequilibraE matrix, with a
-core per vehicle class or, with `by="segment"`, per segment. It is not written by `write_outputs`: the
-[run module](../setup.qmd#run-module) of the example saves it to the project's matrices.
+[`trip_matrices`](`simplefreight.FreightModel.trip_matrices`) returns a period's trips as an AequilibraE matrix with one core per vehicle class (or per segment with `by="segment"`). `write_outputs` omits it; the example's [run module](../setup.qmd#run-module) saves it to the project's matrices.

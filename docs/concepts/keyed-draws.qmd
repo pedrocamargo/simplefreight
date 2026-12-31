@@ -3,52 +3,52 @@ title: "Keyed random draws"
 description: "Why two runs differ only where the scenario does, and what still moves."
 ---
 
-A simulation that draws new random numbers in every run mixes the effect of a policy with noise [@castiglione2003]. In
-simplefreight, every draw is a function of who is choosing what, and of nothing else. The same firm, vehicle or
-household draws the same numbers in the base and in the scenario [@horni2012].
+Drawing fresh random numbers on each run mixes policy effects with Monte Carlo noise [@castiglione2003]. In
+simplefreight, every draw depends solely on the decision maker and choice, so the same firm, vehicle or household draws
+identical numbers in the base and scenario [@horni2012].
 
 ## How it works
 
-The model never stores or advances a random sequence. It computes each number from a hash of the seed, the step, the
-segment, the vehicle and the alternative, in the spirit of counter-based generators [@salmon2011], with the mixer of
-SplitMix64 [@steele2014]. The choices are then those of a logit: the alternative with the largest utility, random term
-included [@mcfadden1978; @train2009].
+The model holds no mutable RNG state. Each draw is computed from a hash of the seed, step, segment, vehicle and
+alternative using a counter-based design [@salmon2011] with the SplitMix64 mixer [@steele2014]. Discrete choices follow
+a logit model, selecting the alternative with the highest utility including the random term [@mcfadden1978; @train2009].
 
 | Draw | Belongs to |
 | --- | --- |
-| The rounding of the vehicles of a zone, or of a [few zones](firms.qmd#zones), and the owner of each | zone, class, number of the vehicle there |
-| Which vehicles are electric, and which go out | firm, class, number of the vehicle in the firm |
-| Start hour, driver's home, next customer, whether to go on | firm, number of the vehicle, segment and, for a stop, its number |
-| The rounding of the deliveries of a zone, who gets each and its supplier | zone, segment, number of the delivery |
-| The stops of a firm's rounds, and its turn among the suppliers of its zone | firm, segment |
-| The rounding of the trucks of a firm that go out | firm, class |
-| The rounding of the parcels of a zone, and who gets each | zone, carrier, number of the parcel |
-| Which vans of a depot are electric | zone of the depot, carrier, number of the van |
-| The start hour of a planned tour | firm or depot, lowest zone of the tour |
-| Who is a gig worker | person, or household without a list of persons |
-| When these start, how long they work, and if the vehicle is electric | person; household for the last |
-| The rounding of the orders of a zone; the minute of each, and who sends and who gets it | zone, segment, number of the order |
-| The owner of a vehicle that is [added](goods.qmd#too-few) | zone, class, its number among them |
+| Rounding of a zone's (or [zone group's](firms.qmd#zones)) vehicles, and each vehicle's owner | zone, class, vehicle index in zone |
+| Which vehicles are electric, and which go out | firm, class, vehicle index in firm |
+| Start hour, driver's home, next customer, whether to continue | firm, vehicle index, segment, and stop index (for stops) |
+| Rounding of a zone's deliveries, each recipient and its supplier | zone, segment, delivery index |
+| Stops of a firm's rounds, and its turn among the zone's suppliers | firm, segment |
+| Rounding of a firm's trucks that go out | firm, class |
+| Rounding of a zone's parcels, and each recipient | zone, carrier, parcel index |
+| Which vans of a depot are electric | depot zone, carrier, van index |
+| Start hour of a planned tour | firm or depot, lowest zone of the tour |
+| Who works as a gig worker | person, or household when no person list exists |
+| Gig start time, shift length, and electric vehicle status | person (household for electric status) |
+| Rounding of a zone's orders, each order's minute, sender and recipient | zone, segment, order index |
+| Owner of an [added](goods.qmd#too-few) vehicle | zone, class, index among added vehicles |
 
-Everyone goes by their id, and segments and classes by their name. Results don't depend on the number of threads, on the
-order of the lists, or on the other segments of the class, but for the vehicles that these take.
+Agents are keyed by ID, and segments and classes by name. Results are independent of thread count, input row order, and
+other segments in the class (aside from vehicle competition between segments).
 
-Shares are not left to chance where the model can help it. The vehicles that go out, or are electric, are those with the
-lowest draws of their zone (and industry, for those that go out), as many as the share says.
+Where shares are specified, the model matches them directly: vehicles that go out or are electric are those with the
+lowest draws in their zone (and industry, for going out), up to the exact share count.
 
 ## What it gives
 
-- **The same inputs give the same results**, on any number of threads.
-- **Growth mostly adds.** With 1% more vehicles, 95% to 99% of those of before stay with their owners, and those of
-  services with the same day.
-- **More electric vehicles** are some of the others converted. The rest of the day stays as it was.
-- **Orders on demand** stay the same with other gig workers. Which worker brings each depends on all the orders before
-  it, so [their days change more](gig.qmd#limits).
-- **A feedback loop settles**, as a small change of the times moves few vehicles.
+- **Identical inputs give identical results**, regardless of thread count.
+- **Growth is largely additive.** Adding 1% more vehicles leaves 95% to 99% of existing vehicles with the same owners,
+  and service vehicles with the same days.
+- **More electric vehicles** convert existing vehicles while leaving the rest of their day intact.
+- **On-demand orders** stay unchanged when gig workers change. Because each worker's assignment depends on earlier
+  orders, [worker schedules shift more](gig.qmd#limits).
+- **Feedback loops converge**, since small travel-time changes move few vehicles.
 
 ## Between scenarios {#scenarios}
 
-What moves, on a made-up city of 1,000 zones, 50,000 firms and 250,000 households, against the same base run:
+Scenario sensitivity on a synthetic city of 1,000 zones, 50,000 firms and 250,000 households, measured against the same
+base run:
 
 | Change | Services: tours changed | Their km | Goods: tours changed | Their km | Parcels: tours changed | Their km |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -58,17 +58,17 @@ What moves, on a made-up city of 1,000 zones, 50,000 firms and 250,000 household
 | Combustion vehicles banned from 10 zones | 5.7% | −0.06% | 28% | +0.83% | 5.0% | 0.00% |
 | Another seed | 100% | +0.18% | 100% | −0.71% | 100% | +0.11% |
 
-A tour is changed if its vehicle has other customers or another order of them. A ban changes the services that had stopped
-there, and the tours of the suppliers that brought or now bring the deliveries, and of their neighbours, which [share
-out](goods.qmd#suppliers) what comes to their zone. One more delivery or parcel can rearrange the
-[tours](goods.qmd#small-changes) of its supplier or depot. **So compare totals, not single planned tours.** Their km follow the
-scenario: 1% of the zones have about 1% of the stops, and with only electric trucks allowed there, their suppliers are a
-bit further away.
+A tour counts as changed when its vehicle serves different customers or visits them in a different order. A ban alters
+services that stopped in the restricted zones, the tours of suppliers serving those deliveries before or after the ban,
+and neighbouring suppliers that [share](goods.qmd#suppliers) zone demand. Adding a single delivery or parcel can also
+reshuffle a supplier's or depot's [tours](goods.qmd#small-changes). **Compare scenario totals, because individual
+planned tours reshuffle easily.** Total km track the scenario cleanly: banning 1% of zones removes roughly 1% of stops,
+and restricting those zones to electric trucks lengthens goods trips slightly as more distant suppliers take over.
 
 The [example](../examples/keyed_draws.ipynb) makes such comparisons on Mount Isa.
 
 ## Replications
 
-One simulated day is still one draw of many. For a small city or a rare segment, `replications` in the
-[settings](../files/settings.qmd) simulates the day several times, with a smaller `weight` for each row, and the matrices
-add up to one day. Always share the seed between a base and its scenarios.
+A single simulated day remains one random realisation. For a small city or rare segment, set `replications` in the
+[settings](../files/settings.qmd) to simulate multiple days with scaled-down row `weight` values so matrices still sum
+to one day. Always reuse the same seed across base and scenario runs.

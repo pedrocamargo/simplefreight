@@ -1,42 +1,39 @@
 ---
 title: "Model files"
-description: "Every file that the model reads and writes, and the example model's."
+description: "Files the model reads and writes, plus the Mount Isa example."
 jupyter: python3
 execute:
   echo: false
 ---
 
-A freight model is a [settings file](settings.qmd) in YAML, the lists of firms and households that it starts from, and a
-table of zones, in Parquet, CSV or the project's database. These pages give the keys or columns of each, with their units and allowed values.
+A freight model consists of a YAML [settings file](settings.qmd), firm and household tables, and a zone table in Parquet, CSV or the project's database. These pages document the keys, columns, units and allowed values for each.
 
 ## Input files
 
 | File | What it gives | Needed |
 | --- | --- | --- |
-| [`settings.yml`](settings.qmd) | periods, vehicle classes, segments, [bans and charges](settings.qmd#bans), and where the rest is | yes |
-| [Firms](firms.qmd) | a row for each firm: zone, industry, jobs | yes |
-| [Households](households.qmd) | a row for each household: zone, people, income or what else you use | where parcels, orders, customers, drivers' homes or gig workers are of households |
-| [Persons](households.qmd#persons) | a row for each person: household, occupation, age or what else you use | for gig workers with conditions on persons |
-| [Zones](zones.qmd) | the zones, and the parcel depots that serve them | yes |
-| [Skims](skims.qmd) | times and distances between zones, by period; given in Python, not in a file | yes |
-| [Calibration targets](calibration-targets.qmd) | totals to meet | to calibrate |
-| [Counts](counts.qmd) | traffic counts, with the volumes of each segment there | to fit the rates to counts |
+| [`settings.yml`](settings.qmd) | periods, vehicle classes, segments, [bans and charges](settings.qmd#bans), and input paths | yes |
+| [Firms](firms.qmd) | one row per firm: zone, industry, jobs | yes |
+| [Households](households.qmd) | one row per household: zone, people, income or other attributes | when households appear in parcels, orders, customers, drivers' homes or gig workers |
+| [Persons](households.qmd#persons) | one row per person: household, occupation, age or other attributes | for gig workers filtered on person attributes |
+| [Zones](zones.qmd) | zones and the parcel depots serving them | yes |
+| [Skims](skims.qmd) | interzonal times and distances by period, passed in Python | yes |
+| [Calibration targets](calibration-targets.qmd) | totals to match | to calibrate |
+| [Counts](counts.qmd) | traffic counts with modelled segment volumes | to fit rates to counts |
 
 ## Output files
 
 | File | Content |
 | --- | --- |
-| [`vehicles.parquet`](outputs.qmd#vehicles) | every vehicle, with the firm or depot that has it, its fuel and its day |
-| [`vehicle_tours.parquet`](outputs.qmd#tours) | their tours |
-| [`vehicle_trips.parquet`](outputs.qmd#trips) | their trips, with the firm or household at each stop |
-| [`vehicle_undone.parquet`](outputs.qmd#undone) | the stops that nobody makes, and why; only if there are some |
+| [`vehicles.parquet`](outputs.qmd#vehicles) | every vehicle, its firm or depot, fuel and daily totals |
+| [`vehicle_tours.parquet`](outputs.qmd#tours) | vehicle tours |
+| [`vehicle_trips.parquet`](outputs.qmd#trips) | vehicle trips, with the firm or household at each stop |
+| [`vehicle_undone.parquet`](outputs.qmd#undone) | unserved stops and reasons (written only when non-empty) |
 | [`vehicle_summary.parquet`](outputs.qmd#summary) | tours, trips, km and charges by segment and period |
 
 ## The example model
 
-The model of Mount Isa, Queensland, is an AequilibraE project ([download](../downloads/mount_isa.7z)) of 52 zones, the
-same as that of simpletour's [Mount Isa example](https://pedrocamargo.github.io/simpletour/downloads/mount_isa.7z). Its freight model is in `freight/`, and **all of its values are made up**. This is
-its `settings.yml`:
+The Mount Isa, Queensland example is a 52-zone AequilibraE project ([download](../downloads/mount_isa.7z)), matching simpletour's [Mount Isa example](https://pedrocamargo.github.io/simpletour/downloads/mount_isa.7z). Its freight model lives in `freight/`, and **all of its values are made up**. Its `settings.yml`:
 
 ```{python}
 #| output: asis
@@ -45,12 +42,8 @@ from _model import code
 code("freight/settings.yml")
 ```
 
-[Explore your model](../explore/index.qmd) draws the chains of a model like this one and what its values do.
+[Explore your model](../explore/index.qmd) visualises the chains of a model like this and shows what its parameters do.
 
 ## Data and licences {#data-and-licences}
 
-The example's road network is © OpenStreetMap contributors, with data from TomTom, through
-[Overture Maps](https://overturemaps.org), under the
-[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), not the licence of the package. Its zones
-were processed from data of the Australian Bureau of Statistics and the State of Queensland, under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its `README.md` lists every source.
+The example's road network is © OpenStreetMap contributors, with data from TomTom via [Overture Maps](https://overturemaps.org), under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (separate from the package licence). Its zones derive from Australian Bureau of Statistics and State of Queensland data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See its `README.md` for all sources.

@@ -1,36 +1,32 @@
 ---
 title: "Counts"
-description: "The table that fit_to_counts reads, and how to make its volumes."
+description: "The counts table read by fit_to_counts and how to compute its volumes."
 ---
 
-A `.csv` or `.parquet` table, or a DataFrame, with a row per count:
+A `.csv` or `.parquet` table, or a DataFrame, with one row per count:
 
 | Column | Meaning |
 | --- | --- |
-| `count` | the vehicles counted |
-| `other`, optional | those among them that the model doesn't simulate: buses, external and through trucks |
-| one per segment, by its name | the segment's volume there in the last run; 0 or empty where the count doesn't include it |
+| `count` | observed vehicle count |
+| `other`, optional | unmodelled vehicles included in the count (buses, external and through trucks) |
+| one per segment, by its name | modelled segment volume from the last run; 0 or empty if excluded from the count |
 
-A row can be a site and a vehicle class. For a count of rigid trucks, the columns of the van segments are empty. Segments
-without a column keep their rates. On-demand deliveries have no column, as gig workers make their trips. If several gig
-segments bring the same orders, these move with the first that has one.
+Each row can represent a site and vehicle class: for a rigid-truck count, leave van segment columns empty. Segments without a column keep their rates. On-demand deliveries have no column because gig workers make their trips; when multiple gig segments serve the same orders, those orders scale with the first gig segment that has a column.
 
-The volumes take an assignment of the trips by segment:
+Obtain segment volumes by assigning trips by segment:
 
 ```python
 trips = model.trip_matrices("am2", by="segment")  # a core per segment, to assign as classes of their own
 ```
 
-Sum the periods that the count covers. The [example](../examples/counts.ipynb) does all of it.
+Sum across the periods each count covers. The [example](../examples/counts.ipynb) shows the full workflow.
 
 ## The report
 
 | Column | Meaning |
 | --- | --- |
-| `factor` | what the rates of the segment were multiplied by |
-| `error` | its standard error |
-| `from_counts` | how much of what is known of it comes from the counts, 0 to 1 |
+| `factor` | multiplier applied to the segment's rates |
+| `error` | standard error of `factor` |
+| `from_counts` | share of the estimate's information coming from counts (0 to 1) |
 
-`pd.DataFrame(report.attrs["counts"])` has the counts with the modelled volumes `before` and `after`. The rates of the
-model are changed: run it, assign again and fit once more, until the factors stay near 1. In these later fits, give
-`applied` the product of the factors so far ([why](../concepts/calibration.qmd#counts)).
+`pd.DataFrame(report.attrs["counts"])` returns each count with `before` and `after` modelled volumes. Because the fit updates model rates in place, re-run, reassign and refit until factors stay near 1, passing the cumulative product of prior factors as `applied` ([why](../concepts/calibration.qmd#counts)).

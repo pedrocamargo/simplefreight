@@ -3,11 +3,11 @@ title: "Parcel depots"
 description: "The depots of parcel carriers and the zones that each serves, from a list or from their number."
 ---
 
-A parcel carrier has a few depots, and each sends out many vans to an area of its own. So both the depots and their
-areas decide how far the vans drive. [Synthetic firms](index.qmd) don't give them: a firm's zone follows its jobs, and a
-depot's follows the parcels.
+A parcel carrier operates a small number of depots, each dispatching many vans to its own service territory. Depot
+locations and territories jointly govern van travel distances. [Synthetic firms](index.qmd) follow employment
+distributions, whereas parcel depots follow parcel demand.
 
-[](`~simplefreight.synthesis.synthesise_depots`) gives each zone the depot that serves it, for each carrier:
+[](`~simplefreight.synthesis.synthesise_depots`) assigns each zone to its serving depot for every carrier:
 
 ```python
 from simplefreight.synthesis import synthesise_depots
@@ -16,72 +16,73 @@ number = {"post": 12, "express": 3}
 territories = synthesise_depots(parcels, free_flow, number=number, sites=industrial_zones)
 ```
 
-The result has a row per zone and a column per carrier, with the `zone_id` of the depot. Its different values are the
-depots.
+The result has one row per zone and one column per carrier containing the serving depot's `zone_id`; its unique values
+identify the depots.
 
-Ordinary warehouses are firms: give warehousing an industry of its own in
+Model ordinary warehouses as firms by giving warehousing its own industry in
 [`synthesise_firms`](`~simplefreight.synthesis.synthesise_firms`).
 
 ## What you need {#inputs}
 
 | You have | Give |
 | --- | --- |
-| all the depots of a carrier | `known` |
-| some of them, and how many there are | `known` and `number` |
-| only how many there are | `number` |
+| all depots of a carrier | `known` |
+| some depots and the total count | `known` and `number` |
+| only the depot count | `number` |
 
-- **`parcels`** by zone may be anything in proportion to them, such as households plus a part of the jobs.
-- **`free_flow`** is the skim that the model takes: an AequilibraE matrix with the core `time`.
-- **`sites`** are the zones that a depot may be in. In our test, 90% of the depots of express carriers were in the quarter
-  of the zones with most industrial jobs.
+- **`parcels`**: any zonal measure proportional to parcel volume, such as households plus a share of jobs.
+- **`free_flow`**: the model's AequilibraE free-flow skim matrix containing the `time` core.
+- **`sites`**: candidate zones eligible to host a depot. In our tests, 90% of express carrier depots sat in the top
+  quartile of zones by industrial employment.
 
-**List the real depots if you can.** A city has few, and carriers' sites, business registers and maps show most of them.
-Synthetic ones are for the places where nobody has the list, and for scenarios.
+**Use real depot locations whenever available.** Most cities have few depots, and carrier websites, business registers
+and maps list most of them. Synthesise depots only where lists are unavailable or for future scenarios.
 
-**The number matters.** We tried to guess it from the population and the depots that a carrier has elsewhere. The guess
-was off by a third for express carriers, and by 16% for the post.
+**Depot counts matter.** Estimating depot counts from population and a carrier's presence elsewhere was off by one-third
+for express carriers and by 16% for postal operators.
 
 ## How good they are {#error}
 
-We hid the 115 depots of four carriers in the region of Lyon, which has 3,500 zones, and made them again. The table has
-the km of all vans in a day, over those with the real depots. The parcels, 100 stops a tour and 2 minutes a stop are made
-up, and the real depots serve the zones that are nearest to them, as nobody publishes their areas.
+We tested the method by hiding 115 depots across four carriers in the Lyon region (3,500 zones) and regenerating them.
+The table reports total daily van-kilometres relative to runs with the real depots, using illustrative assumptions (100
+stops per tour, 2 minutes per stop) and nearest-depot territories for real depots since actual boundaries are
+unpublished.
 
 | | Post, 84 depots | Express, 13 | Express, 13 | Pick-up points, 5 |
 | --- | ---: | ---: | ---: | ---: |
 | `synthesise_depots` | 0.98 | 0.92 | 0.93 | 0.94 |
-| depots drawn by industrial jobs, mean of two draws | 1.08 | 1.08 | 1.10 | 1.37 |
+| depots drawn by industrial jobs (mean of 2 draws) | 1.08 | 1.08 | 1.10 | 1.37 |
 | real depots without territories | 1.20 | 1.28 | 1.28 | 1.19 |
 
-- **Territories matter more than the exact places.** Without them, vans from the real depots drive 19 to 28% too far, as
-  40 to 49% of the stops are in the area of another depot of the carrier. Synthetic depots with territories are 2 to 8%
-  short.
-- **It holds elsewhere.** In 37 networks of the 11 other regions of mainland France, the distance to the depot was off by
-  35%, against 74% for depots drawn by jobs. The rule was better in 36 of them.
-- **The depots are a little too good.** The way from the depot to the area is about 15% shorter than from the real ones,
-  as no carrier has the best places.
+- **Territories matter more than exact locations.** Without territories, vans from real depots drive 19–28% too far
+  because 40–49% of stops fall inside another depot's area. Synthetic depots with territories fall 2–8% short.
+- **Results generalise across France.** Across 37 networks in the 11 other mainland French regions, mean distance to the
+  depot had 35% error versus 74% for job-drawn depots, outperforming job draws in 36 of 37 networks.
+- **Synthetic locations are slightly optimistic.** Stem distances from depot to delivery area average about 15% shorter
+  than real depots, since real carriers rarely hold ideal sites.
 
-The depots are from [Insee's
-Sirene](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret)
-(December 2026). We have no test outside France.
+Depot locations come from
+[Insee's Sirene](https://www.data.gouv.fr/datasets/base-sirene-des-entreprises-et-de-leurs-etablissements-siren-siret)
+(December 2026). No tests have been run outside France.
 
 ## How it works {#method}
 
-The depots $D$ of a carrier are the sites that keep this sum over the zones least, with the parcels $p_j$ and the minutes
-$t_{dj}$ from a depot to a zone:
+A carrier's depots $D$ are chosen to minimise the weighted sum over all zones, given parcels $p_j$ and travel time
+$t_{dj}$ in minutes from depot $d$ to zone $j$:
 
 $$\sum_j p_j \sqrt{\min_{d \in D} t_{dj}}$$
 
-This is the $p$-median problem of facility location, solved as usual by exchange [@teitz1968]: depots are added one by
-one, and then moved one at a time for as long as a move helps. The square root is ours. It cares less for the farthest
-zones, and so has more depots where parcels are dense, as real carriers do. Known depots never move.
+This is a $p$-median facility location problem solved by vertex exchange [@teitz1968]: depots are added greedily one by
+one, then swapped until no move improves the objective. The square root reduces weight on distant zones, concentrating
+depots in dense parcel areas as real carriers do. Known depots stay fixed.
 
-Nothing is drawn, so there is no seed and no noise. 150 depots in a city of 4,000 zones take under a second.
+Because the algorithm is deterministic, it needs no seed and produces zero simulation noise. Placing 150 depots across
+4,000 zones takes under one second.
 
 ## In the model {#model}
 
-Put the columns in the `zones` table of the project's database, and name them as the
-[`carriers`](../files/settings.qmd#parcels) of a segment of parcels, with the share of each:
+Store the output columns in the project database's `zones` table and reference them under
+[`carriers`](../files/settings.qmd#parcels) in a parcel segment, with each carrier's share:
 
 ```yaml
 segments:
@@ -99,11 +100,11 @@ segments:
     stop_minutes: 3
 ```
 
-The [tours](../concepts/parcels.qmd) of each depot then stay in its area. The
-[example](../examples/parcel_depots.ipynb) does it from start to end.
+Each depot's [tours](../concepts/parcels.qmd) then stay within its territory. See the
+[parcel depots example](../examples/parcel_depots.ipynb) for an end-to-end run.
 
-For a scenario with more depots, give those of the base as `known` and a higher `number`: the new ones go where they save
-most.
+For a scenario with added depots, pass base depots as `known` with a higher `number`; new depots are placed where they
+reduce the objective most.
 
-The trucks that bring the parcels to the depots are goods deliveries. To have them, add the depots to the firms with an
-industry of their own, and give that industry a weight among the `customers` of a segment of goods.
+Line-haul trucks supplying the depots are modelled as goods deliveries: add the depots to `firms.csv` under their own
+industry and weight that industry in the `customers` of a goods segment.

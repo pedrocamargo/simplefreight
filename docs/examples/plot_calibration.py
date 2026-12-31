@@ -7,8 +7,8 @@
 # ---
 
 # %% [markdown]
-# [`calibrate`](`simplefreight.FreightModel.calibrate`) runs the model and changes its settings until it meets
-# [targets](../files/calibration-targets.qmd). The targets here are as made up as the model.
+# [`calibrate`](`simplefreight.FreightModel.calibrate`) adjusts settings iteratively until the model meets
+# [targets](../files/calibration-targets.qmd). Both the model and targets here are made up.
 
 # %%
 import shutil
@@ -48,7 +48,7 @@ report = model.calibrate(targets)
 report[["measure", "group", "target", "initial", "final"]].round(2)
 
 # %% [markdown]
-# Each target moved one kind of setting. Those of the vans and of trades, before and after:
+# Each target adjusts one group of settings. Van and `trades` parameters before and after:
 
 # %%
 pd.DataFrame({"before": first, "after": values()}).round(3)
@@ -56,9 +56,9 @@ pd.DataFrame({"before": first, "after": values()}).round(3)
 # %% [markdown]
 # ## The profile of the day
 #
-# `km_share` targets give the part of the day's km in each period, as hourly counts do. They move the start hours, and
-# only those that have a share, so the deliveries get a small one in every hour from 3:00 to 18:00 first. A small town
-# has few trucks, so 50 `replications` keep chance out of their shares.
+# `km_share` targets match each period's share of daily km by adjusting non-zero `start_hours`. Seeding every hour from
+# 3:00 to 18:00 with a small share lets calibration shift departures across the day, and 50 `replications` damp noise
+# from Mount Isa's small truck fleet.
 
 # %%
 model.settings.replications = 50
@@ -91,9 +91,9 @@ ax.spines[["top", "right"]].set_visible(False)
 # %% [markdown]
 # ## By industry and size
 #
-# A survey may say which industries have the vans, and how many deliveries small and large shops get. A
-# [target of one industry](../concepts/calibration.qmd#industries) moves its rate, and those by size move the power of
-# the jobs. The bands of size here are 1 to 4 jobs, 5 to 19, and from 20:
+# Surveys often report van fleets by industry and deliveries by firm size. An
+# [industry target](../concepts/calibration.qmd#industries) adjusts that industry's rate, while size-band targets
+# adjust `jobs_power`. Here the bands are 1–4, 5–19 and 20+ jobs:
 
 # %%
 detailed = pd.DataFrame(
@@ -112,8 +112,8 @@ before = {"rate": receives["firms"]["retail"], "power": receives["jobs_power"]}
 model.calibrate(detailed).round(1)
 
 # %% [markdown]
-# The bands are met only nearly, as one power can't follow any pattern. Large shops get more of the deliveries than
-# before, so the power of retail went up. It has one of its own now, and the other industries keep theirs:
+# A single power curve fits the three bands only approximately. Giving large shops more deliveries raises retail's
+# `jobs_power`, which now has its own entry while other industries keep the shared value:
 
 # %%
 after = {"rate": receives["firms"]["retail"], "power": receives["jobs_power"]["retail"]}
@@ -122,9 +122,9 @@ pd.DataFrame({"before": before, "after": after}).round(3)
 # %% [markdown]
 # ## Stops held to zone totals
 #
-# Carers visit people at home. If the persons of the `households` stand for the visits that they need, each zone should
-# get its part of them. Without help, homes near the firms of the carers get more. `zone_stops=True` adds a
-# [factor per zone](../concepts/calibration.qmd#zone-stops) to the segments of services.
+# Carers visit people at home, so each zone's share of visits should match its share of residents. Left unconstrained,
+# homes near care firms draw more visits. `zone_stops=True` fits a
+# [per-zone factor](../concepts/calibration.qmd#zone-stops) to service segments:
 
 # %%
 households = pd.read_csv(root / "freight" / "households.csv")
@@ -163,8 +163,8 @@ ax.legend(frameon=False)
 ax.spines[["top", "right"]].set_visible(False)
 
 # %% [markdown]
-# The settings now name the factors as columns of the zones. Add these to the zone table before you read the settings
-# that you write:
+# The updated settings reference these factors as zone-table columns. Add them to the zone table before reloading the
+# written settings:
 
 # %%
 pd.DataFrame(report.attrs["zones"]).set_index("zone_id").describe().round(2)

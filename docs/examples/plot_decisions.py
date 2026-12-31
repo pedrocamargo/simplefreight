@@ -8,8 +8,8 @@
 # ---
 
 # %% [markdown]
-# The [chains](../concepts/index.qmd#chains) of the model, for one firm, depot or worker at a time. Orders on demand
-# have an example of their own, [meals on demand](meals.ipynb).
+# Each [chain](../concepts/index.qmd#chains) up close: one firm, depot or worker at a time. For on-demand orders, see
+# [meals on demand](meals.ipynb).
 
 # %%
 import shutil
@@ -34,9 +34,9 @@ persons = pd.read_csv(root / "freight" / "persons.csv", index_col="person_id")
 # %% [markdown]
 # ## A builder and its vans
 #
-# ### 1 and 2. The vans that it has, and their fuel
+# ### 1 and 2. Vans and fuel
 #
-# A firm of the list with some vans that go out to customers:
+# One firm whose vans visit customers:
 
 # %%
 trades = tours[(tours.segment == "trades") & (tours.stops == 6) & (tours.origin_id != tours.base_zone_id)]
@@ -49,7 +49,7 @@ vehicles.loc[vehicles.firm_id == tour.firm_id, ["vehicle_id", "assignment_class"
 # %% [markdown]
 # ### 3. Which go out, when and from where
 #
-# The vans with a tour are those that go out. This one starts at the driver's home, in another zone than the firm:
+# Vans with a tour go out that day. This van starts from the driver's home in a different zone from the firm:
 
 # %%
 tour[["vehicle_id", "base_zone_id", "origin_id", "end_zone_id", "start_time"]]
@@ -57,8 +57,8 @@ tour[["vehicle_id", "base_zone_id", "origin_id", "end_zone_id", "start_time"]]
 # %% [markdown]
 # ### 4 and 5. One customer after another
 #
-# At each stop the van [chooses the next customer](../concepts/services.qmd#next-stop) from where it is, and
-# [whether to go on](../concepts/services.qmd#go-on). Each customer is a household or firm of the lists:
+# At each stop the van chooses [the next customer](../concepts/services.qmd#next-stop) and
+# [whether to continue](../concepts/services.qmd#go-on). Every customer is a listed household or firm:
 
 # %%
 stops = trips[trips.tour_id == tour.tour_id]
@@ -93,7 +93,7 @@ draw(ax, xy, tour.tour_id, "#257de0")
 # %% [markdown]
 # ## A firm that delivers
 #
-# The firm with most deliveries, its trucks, and the tours that they make:
+# The firm making the most deliveries, its trucks and its tours:
 
 # %%
 goods = tours[tours.segment == "deliveries"]
@@ -106,9 +106,9 @@ firms.loc[[wholesaler]].assign(
 )
 
 # %% [markdown]
-# Each shop and firm [got its deliveries](../concepts/goods.qmd#deliveries) first, and each delivery [chose this
-# supplier](../concepts/goods.qmd#suppliers) or another. It then [joined its own](../concepts/goods.qmd#savings) into
-# tours, before the trucks left. Its customers, by industry:
+# Customers first draw [deliveries](../concepts/goods.qmd#deliveries) and pick a
+# [supplier](../concepts/goods.qmd#suppliers); the supplier then [combines its orders](../concepts/goods.qmd#savings)
+# into tours before dispatch. Customers by industry:
 
 # %%
 served = trips[trips.tour_id.isin(mine.tour_id) & (trips.customer_id >= 0)]
@@ -128,8 +128,7 @@ for tour_id, color in zip(rounds, colors, strict=False):
 # %% [markdown]
 # ## Who gets a parcel
 #
-# Here the [households and firms](../concepts/parcels.qmd) come first. Those that got one, by the persons in the
-# household:
+# [Households and firms](../concepts/parcels.qmd) generate parcels first. Household deliveries by household size:
 
 # %%
 parcels = trips[(trips.demand == "parcels") & (trips.customer_id >= 0)]
@@ -140,8 +139,7 @@ table["for 100 households"] = (100 * table.parcels / table.households).round(1)
 table
 
 # %% [markdown]
-# The depot of each carrier that serves their zone brings them, in its vans or with its gig workers, whose stops include
-# the orders on demand that they bring:
+# Each zone's serving depot delivers them by van or gig worker (gig stops also include on-demand orders):
 
 # %%
 theirs = vehicles[vehicles.carrier.notna() & (vehicles.tours > 0)]
@@ -151,21 +149,21 @@ by_depot[["tours", "stops", "km"]].sum().round(1).join(by_depot.size().rename("v
 # %% [markdown]
 # ## A gig worker
 #
-# The [gig workers](../concepts/gig.qmd) are people of the lists. Those of the segment `gig` bring some of the express
-# parcels with their own cars. The settings say how many there are and who may be one:
+# [Gig workers](../concepts/gig.qmd) are drawn from the person list. Workers in `gig` deliver express parcels in their
+# own cars; settings control headcount and eligibility:
 
 # %%
 model.settings.segments["gig"]["workers"]
 
 # %% [markdown]
-# This is one of them, and their household:
+# One gig worker and their household:
 
 # %%
 worker = vehicles[(vehicles.person_id >= 0) & (vehicles.assignment_class == "car")].iloc[0]
 persons.loc[[worker.person_id]].join(households, on="household_id")
 
 # %% [markdown]
-# Their first trip is to the depot, and the last one back home. They chose their parcels before the vans got the others:
+# The tour runs home to depot, through parcel stops, and back home. Gig workers pick parcels before depot vans:
 
 # %%
 own_car = tours[tours.vehicle_id == worker.vehicle_id].iloc[0]
@@ -177,8 +175,7 @@ pd.concat([drive.head(4), drive.tail(2)]).round(1)
 # %% [markdown]
 # ## On the clock
 #
-# Each bar is a stop, and each gap a trip: the van of the builder first, then the trucks, a parcel van, and last the car
-# of the gig worker.
+# Bars show stops and gaps show travel: the builder's van, the wholesaler's trucks, a parcel van and the gig car.
 
 # %%
 van = tours[tours.segment == "parcels"].iloc[0]

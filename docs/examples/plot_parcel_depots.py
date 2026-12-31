@@ -1,15 +1,15 @@
 # %% [raw]
 # ---
 # title: "Parcel depots"
-# description: "Where the depots of two parcel carriers may be, the zones that each serves, and their vans' tours."
+# description: "Synthesising depot locations and service areas for two parcel carriers, then running their van tours."
 # categories: [Lists]
 # order: 2
 # ---
 
 # %% [markdown]
-# [`synthesise_depots`](`simplefreight.synthesis.synthesise_depots`) gives each zone the
-# [depot](../synthesis/depots.qmd) of a carrier that serves it, from the number of depots. A town like Mount Isa has one
-# or two of each carrier. Here, to show how it works, the post has four and an express carrier two.
+# [`synthesise_depots`](`simplefreight.synthesis.synthesise_depots`) locates carrier [depots](../synthesis/depots.qmd)
+# and assigns each zone to its serving depot from depot counts. Mount Isa would normally have one or two per carrier;
+# to illustrate, we place four postal depots and two express depots.
 
 # %%
 import shutil
@@ -39,8 +39,8 @@ free_flow["time"] = (
 # %% [markdown]
 # ## Depots and territories
 #
-# The parcels of each zone are made up, from its households and jobs. The depots may be in the quarter of the zones with
-# most industrial jobs.
+# Zone parcel volumes are made up from households and jobs; candidate depot sites are the top quartile of zones by
+# industrial employment.
 
 # %%
 jobs = zones.emp_retail + zones.emp_service + zones.emp_office
@@ -52,7 +52,7 @@ territories = synthesise_depots(parcels, free_flow, number={"depot_post": 4, "de
 territories.head()
 
 # %% [markdown]
-# Each colour is a depot, the square, and the zones that it serves:
+# Each colour shows a depot (square) and its service territory:
 
 # %%
 fig, axes = plt.subplots(1, 2, figsize=(9, 4.8), layout="constrained")
@@ -64,8 +64,7 @@ for ax, (carrier, title) in zip(axes, {"depot_post": "Post", "depot_express": "E
         ax.scatter(*xy[ids == depot].T, s=90, color=color, marker="s", edgecolor="#16191d")
 
 # %% [markdown]
-# Say that one depot of the post is known, in the zone with most retail jobs. It stays there, and the others go where
-# they serve the rest best:
+# Fixing one known postal depot in the highest-retail zone places the remaining depots to cover the rest of the town:
 
 # %%
 known = pd.DataFrame({"carrier": ["depot_post"], "zone_id": [zones.emp_retail.idxmax()]})
@@ -77,8 +76,7 @@ territories = synthesise_depots(
 # %% [markdown]
 # ## In the model
 #
-# The example already has a depot of each carrier, in the columns `depot_post` and `depot_express` of the `zones` table.
-# The new ones take their place:
+# Write the new assignments into the `depot_post` and `depot_express` columns of the `zones` table:
 
 # %%
 with project.db_connection as connection:
@@ -87,7 +85,7 @@ with project.db_connection as connection:
         connection.executemany(f"UPDATE zones SET {carrier} = ? WHERE zone_id = ?", rows)
 
 # %% [markdown]
-# The segment of parcels names the columns as its `carriers`, with the share of each:
+# The `parcels` segment lists those columns under `carriers` with their market shares:
 
 # %%
 settings = yaml.safe_load((root / "freight" / "settings.yml").read_text(encoding="utf-8"))
@@ -99,7 +97,7 @@ project.close()
 model.totals().round(1)
 
 # %% [markdown]
-# The vans of each depot, and what they do:
+# Vans and daily activity by depot:
 
 # %%
 vehicles = model.vehicles
@@ -110,7 +108,7 @@ by_depot.agg(vans=("vehicle_id", "size"), stops=("stops", "sum"), km=("km", "sum
 )
 
 # %% [markdown]
-# Every stop is at a household or a firm:
+# Parcel stops by customer type:
 
 # %%
 stops = model.trips[(model.trips.segment == "parcels") & (model.trips.customer_id >= 0)]

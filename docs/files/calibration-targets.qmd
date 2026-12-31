@@ -1,24 +1,24 @@
 ---
 title: "Calibration targets"
-description: "The table that calibrate reads, and the report that it returns."
+description: "The target table read by calibrate and the report it returns."
 jupyter: python3
 execute:
   echo: false
 ---
 
-A `.csv` or `.parquet` table, or a DataFrame, with a row per target:
+A `.csv` or `.parquet` table, or a DataFrame, with one row per target:
 
 | Column | Meaning |
 | --- | --- |
 | `measure` | `vehicles`, `vehicle_days`, `stops`, `stops_per_tour`, `trip_km`, `km`, `km_share` or `stops_share` |
-| `group` | a segment or a vehicle class; `vehicles` is of a class |
-| `target` | the value to meet |
-| `industry` | for a target [of one industry](#industries): its name, or `households`; empty for all |
-| `jobs`, or another column of the firms | for a target [of one band of size](#industries): the smallest of the band; empty for all |
-| `period` | for `km_share` only: the period |
-| `stops` | for `stops_share` only: the fewest stops of the band |
+| `group` | segment or vehicle class (`vehicles` always takes a class) |
+| `target` | value to match |
+| `industry` | industry name or `households` for an [industry target](#industries); empty for all |
+| `jobs`, or another column of the firms | lower bound of a [size band](#industries); empty for all |
+| `period` | period name (`km_share` only) |
+| `stops` | minimum stop count of the band (`stops_share` only) |
 
-That of the example, whose values are made up:
+Example targets (values are made up):
 
 ```{python}
 #| output: asis
@@ -27,13 +27,9 @@ from _model import code
 code("freight/targets.csv", "csv")
 ```
 
-[Calibration](../concepts/calibration.qmd#targets) says which setting each measure moves. `vehicles` are those that firms
-and depots have, and `vehicle_days` those that go out. `stops` of goods and parcels are what customers get in a day.
-`trip_km` is the mean length of a trip, those from the start and to the end of the day included.
+[Calibration](../concepts/calibration.qmd#targets) documents which setting each measure adjusts. `vehicles` counts vehicles owned by firms and depots; `vehicle_days` counts those operating that day. For goods and parcels, `stops` counts daily deliveries received by customers. `trip_km` is mean trip length, including first and return legs.
 
-[]{#industries}`vehicles`, `vehicle_days` and `stops` may be [by industry and
-size](../concepts/calibration.qmd#industries). A band goes from its smallest size to the next of the same group and
-industry, and the last has no end:
+[]{#industries}`vehicles`, `vehicle_days` and `stops` may be specified [by industry and size](../concepts/calibration.qmd#industries). Each size band runs from its lower bound up to the next band for the same group and industry, with the last band open-ended:
 
 | measure | group | industry | jobs | target |
 | --- | --- | --- | ---: | ---: |
@@ -42,14 +38,9 @@ industry, and the last has no end:
 | vehicles | lcv | | 10 | 300 |
 | stops | parcels | households | | 1200 |
 
-`km_share` takes a row for every period, with shares that add up to 1: the part of the day's km that is of trips starting
-in each. They come from hourly counts of the class, without the through traffic, or from a survey. Only the start hours
-that already have a share can change, so give one to every hour that vehicles may start in.
-[Smooth ones](../concepts/calibration.qmd#targets) stay smooth.
+`km_share` takes one row per period, summing to 1, giving the share of daily km from trips starting in each period. Derive these from hourly class counts (excluding through traffic) or a survey. Only start hours with a non-zero initial share can change, so assign a share to every valid start hour; [smooth profiles](../concepts/calibration.qmd#targets) stay smooth.
 
-`stops_share` is for goods with [rounds of each firm](../concepts/goods.qmd#rounds). It takes a row for every band of
-stops, with shares that add up to 1: the part of the tours that have so many. A band is named by its fewest stops, the
-first by 1. `max_stops` needs some share in each. For 1, 2 to 3 and 4 or more stops:
+`stops_share` applies to goods segments with [firm-specific rounds](../concepts/goods.qmd#rounds). Provide one row per stop-count band, summing to 1, identified by each band's fewest stops (starting at 1), with `max_stops` holding some share in each band. For 1, 2–3 and 4+ stops:
 
 | measure | group | stops | target |
 | --- | --- | --- | --- |
@@ -64,9 +55,6 @@ report = model.calibrate("freight/targets.csv")
 model.write_settings("freight/calibrated.yml")  # beside the settings, as the paths in it are relative
 ```
 
-The report has the targets with the `initial` and `final` values of the model. The new rates and powers are in the
-settings that you write.
-`pd.DataFrame(report.attrs["history"])` has those of every iteration.
+The report lists each target with `initial` and `final` modelled values, and `pd.DataFrame(report.attrs["history"])` records every iteration. Updated rates and powers are written when you save the settings.
 
-With `zone_stops=True`, `pd.DataFrame(report.attrs["zones"])` has the `zone_id` and a column `stop_weight_<segment>` for
-each segment. The settings that you write name them, so add these columns to the zones.
+With `zone_stops=True`, `pd.DataFrame(report.attrs["zones"])` contains `zone_id` and `stop_weight_<segment>` per segment. Add these columns to your zones table because the written settings reference them.

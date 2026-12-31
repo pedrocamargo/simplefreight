@@ -1,15 +1,15 @@
 # %% [raw]
 # ---
 # title: "Fitting the rates to traffic counts"
-# description: "Volumes by segment at the count sites, a factor with its error for each, and sites kept out as a check."
+# description: "Segment volumes at count sites, fitted scaling factors with standard errors, and holdout validation."
 # categories: [Calibration]
 # order: 2
 # ---
 
 # %% [markdown]
-# [`fit_to_counts`](`simplefreight.FreightModel.fit_to_counts`) scales the rates of each segment to classified counts
-# ([counts](../concepts/calibration.qmd#counts)). To see if it works, this example makes its own counts from a town
-# whose true rates it knows, and then tries to find them.
+# [`fit_to_counts`](`simplefreight.FreightModel.fit_to_counts`) scales each segment's rates to classified traffic
+# [counts](../concepts/calibration.qmd#counts). Here we generate synthetic counts from known ground-truth rates and
+# recover those rates.
 
 # %%
 import shutil
@@ -61,11 +61,11 @@ def scale(factors: dict[str, float]) -> None:
 # %% [markdown]
 # ## Counts of a known town
 #
-# In the true town, there are 30% more vans of trades out, 30% fewer parcels and 80% more deliveries than the model has.
-# Forty sites count light vehicles and trucks, each with an error of about 10%.
+# The synthetic truth has 30% more `trades` vans, 30% fewer `parcels` and 80% more `deliveries` than the base model.
+# Forty sites count light vehicles and rigid trucks with ~10% noise.
 #
-# The town has only 74 rigid trucks, and where they drive on a single day is mostly chance. So the counts are the mean
-# of 20 days, and the model's volumes of 20 others, with `replications` and another seed.
+# With only 74 rigid trucks, single-day link flows are noisy, so both truth and model volumes average 20 `replications`
+# under separate seeds.
 
 # %%
 model.settings.replications = 20
@@ -92,11 +92,11 @@ counts = pd.concat(rows, ignore_index=True)
 counts.groupby("vehicle_class").head(3)
 
 # %% [markdown]
-# A row is a site and a vehicle class. The columns of the segments that the count doesn't include are empty.
+# Each row is a site and vehicle class; segments excluded from that count class are empty.
 #
 # ## The fit
 #
-# A quarter of the sites stay out, to check the result.
+# Hold out a quarter of the sites for validation.
 
 # %%
 kept_out = counts.site.isin(sites[:10])
@@ -104,16 +104,14 @@ report = model.fit_to_counts(counts[~kept_out])
 report.assign(truth=truth).round(2)
 
 # %% [markdown]
-# `error` is the standard error of the factor, and `from_counts` how much of it the counts decide. Trades, care
-# and parcels are in the same counts of light vehicles, and few of these are parcels. So the counts say least about
-# the parcels.
+# `error` is the factor's standard error and `from_counts` is the weight coming from counts. Because `trades`, `care`
+# and `parcels` share light-vehicle counts and parcels are a small share, counts constrain `parcels` least.
 #
 # ## Run and fit again
 #
-# The factor of the deliveries is too low. A firm with more of them fills its trucks better and drives less between
-# them, so the traffic grows less than the rates. The model has to run again with the new rates, and then the fit too,
-# until the factors stay near 1. `applied` keeps the first rates as the reference, which holds segments of which the
-# counts say little:
+# The first `deliveries` factor undershoots: more deliveries consolidate onto fuller trucks with shorter inter-stop
+# legs, so link volume grows slower than the delivery rate. Re-run and refit until factors settle near 1, passing
+# `applied` to keep the prior anchored to the initial rates for weakly observed segments:
 
 # %%
 found = report.factor.copy()
@@ -129,7 +127,7 @@ pd.DataFrame({"last factor": report.factor, "all of them": found, "truth": truth
 # %% [markdown]
 # ## The sites kept out
 #
-# The volumes of the model at the sites that no fit has seen, with the first rates and the last:
+# Modelled versus counted volumes at the held-out sites, before and after fitting:
 
 # %%
 model.run()
@@ -155,5 +153,4 @@ for ax, (vehicle_class, names) in zip(axes, classes.items(), strict=True):
 _ = axes[0].legend(frameon=False)
 
 # %% [markdown]
-# With real counts, first take the vehicles that the model doesn't have out of them, in the column `other`: buses,
-# external trucks and through trucks.
+# With real counts, put unmodelled traffic (buses, external trucks and through trucks) in the `other` column first.

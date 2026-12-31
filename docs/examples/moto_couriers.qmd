@@ -1,21 +1,21 @@
 ---
 title: "Moto-couriers and motorcycle parcel delivery"
-description: "How to model own-account motofrete, motorcycle parcel micro-depots and crowd-shipped gig motoboys in simplefreight 0.2.0 without bundling them into vans."
+description: "Model own-account motofrete, motorcycle parcel micro-depots and crowd-shipped gig motoboys as a dedicated moto class in simplefreight 0.2.0."
 ---
 
 In many Latin American, South Asian and Southeast Asian cities, commercial motorcycles carry a large share of urban parcel,
-document and small-goods deliveries. In simplefreight 0.2.0 you can model them explicitly as their own `moto` vehicle class
-— with zero engine changes — using the existing `services`, `parcels` and `gig` chains.
+document and small-goods deliveries. In simplefreight 0.2.0, you can model them as a dedicated `moto` vehicle class using
+the existing `services`, `parcels` and `gig` chains, with no engine changes.
 
-This page shows when to separate motorcycles from light commercial vehicles (`lcv`), how the three modelling patterns work,
-a complete schema-valid `settings.yml` adapted from the São Paulo metropolitan model, and how to integrate `moto` skims,
-passenger-car equivalents (PCE), bans and traffic counts.
+Below are the evidence for separating motorcycles from light commercial vehicles (`lcv`), the three modelling patterns, a
+schema-valid `settings.yml` adapted from the São Paulo metropolitan model, and notes on skims, passenger-car equivalents
+(PCE), bans, calibration and traffic counts.
 
 ## Why moto-couriers belong in their own class {#why-separate}
 
-Bundling motorcycles into `lcv` hides their very different tour structure, spatial reach, road footprint and policy
-response. Evidence from the São Paulo CET *Pesquisa OD de Cargas* (2015–16; 3,001 companies, 12,424 movements) illustrates
-the gap when `MOTOCICLETA` (`TIPO_VEIC_MOV == 1`) is separated from `UTILITARIO` and `OUTROVEIC`:
+Bundling motorcycles into `lcv` masks their distinct tour structure, spatial reach, road footprint and policy response.
+The São Paulo CET *Pesquisa OD de Cargas* (2015–16; 3,001 companies, 12,424 movements) shows the gap once `MOTOCICLETA`
+(`TIPO_VEIC_MOV == 1`) is separated from `UTILITARIO` and `OUTROVEIC`:
 
 | Indicator (CET OD Cargas 2015–16) | `moto` (`MOTOCICLETA`) | `lcv` (vans, no motorcycles) |
 | --- | ---: | ---: |
@@ -27,23 +27,23 @@ the gap when `MOTOCICLETA` (`TIPO_VEIC_MOV == 1`) is separated from `UTILITARIO`
 | Household stop share (destination choice) | 0.339 (`[0.161, 0.559]`) | 0.131 (`[0.053, 0.227]`) |
 | Firm-size Poisson MLE elasticity (tours vs jobs) | 0.188 (`[-0.023, 0.412]`) | 0.253 (`[0.195, 0.303]`) |
 
-For reference, São Paulo's truck fleet elasticity is much steeper (`0.493`, 90% CI `[0.415, 0.577]`). Putting motorcycles
-inside `lcv` therefore distorts four things at once:
+For reference, São Paulo's truck fleet elasticity is much steeper (`0.493`, 90% CI `[0.415, 0.577]`). Merging motorcycles
+into `lcv` distorts four areas:
 
-- **Tour intensity and stops per tour:** motorcycle couriers make nearly twice as many stops per tour and cover longer
-  daily distances than local vans.
-- **Customer mix:** a third of internal `motofrete` stops go to households, versus roughly an eighth for vans.
-- **Road capacity and PCE:** a motorcycle consumes far less road space than a van (for example, `pce.moto = 0.33` versus
-  `pce.lcv = 1.0` in São Paulo).
-- **Policy response:** urban truck or van restrictions (delivery windows, cordons, clean-air zones) affect motorcycles
-  differently — and often shift parcels from vans onto two-wheelers.
+- **Tour intensity:** motorcycle couriers make nearly twice as many stops per tour and cover longer daily distances than
+  local vans.
+- **Customer mix:** a third of internal `motofrete` stops go to households, compared with roughly an eighth for vans.
+- **Road capacity and PCE:** motorcycles use far less road space than vans (e.g. `pce.moto = 0.33` versus `pce.lcv = 1.0`
+  in São Paulo).
+- **Policy response:** urban truck and van restrictions (delivery windows, cordons, clean-air zones) often shift parcels
+  from vans onto two-wheelers.
 
 :::{.callout-note}
-## Keep the sample caveat in mind
+## Sample size and age caveat
 
-In the São Paulo survey, only 69 firms reported owning a `MOTOCICLETA` (33 local motorcycle-dominant firms in the tour
-averages above), and the survey dates from 2015–16 — before much of today's platform parcel growth. Survey statistics are a
-strong argument to separate the class, not a substitute for local counts or updated operator data.
+Only 69 surveyed São Paulo firms reported owning a `MOTOCICLETA` (33 local motorcycle-dominant firms in the tour averages
+above), and the 2015–16 survey predates much of today's platform parcel growth. Use these figures as grounds to separate
+the class, and pair them with local counts or current operator data when calibrating.
 :::
 
 ## Three ways to model moto-couriers in simplefreight 0.2.0 {#three-patterns}
@@ -71,20 +71,18 @@ flowchart LR
 
 ### 1. Firm-based B2B/B2C motofrete (`services`)
 
-Use [`chain: services`](../concepts/services.qmd) when motorcycles belong to individual firms (pharmacies, auto-parts
-dealers, offices, restaurants with own riders, courier agencies dispatching from a base) and choose the next stop
-sequentially. The `moto` class defines `vehicles` and `jobs_power` on firms, while `goes_out` sets the share of each
-industry's motorcycles that work on an average day.
+Use [`chain: services`](../concepts/services.qmd) when firms own the motorcycles (pharmacies, auto-parts dealers, offices,
+restaurants with own riders, base-dispatched courier agencies) and pick stops sequentially. `classes.moto` sets `vehicles`
+and `jobs_power` on firms; `goes_out` sets the daily active share per industry.
 
-In São Paulo, only 69 surveyed firms reported owning motorcycles whereas 373 firms sent goods by motorcycle, so the
-industry shares of `classes.moto.vehicles` were inferred from `MOTOCICLETA` sent movements and `goes_out` was initialised
-at `0.85` (leaving headroom below `1.0` before calibration adjusts the fleet).
+In São Paulo, 69 surveyed firms reported owning motorcycles while 373 sent goods by motorcycle. Industry shares in
+`classes.moto.vehicles` were therefore inferred from `MOTOCICLETA` sent movements, with `goes_out` initialised at `0.85`
+to leave headroom below `1.0` for calibration.
 
 ### 2. Depot-based motorcycle parcel hubs (`parcels`)
 
-Use [`chain: parcels`](../concepts/parcels.qmd) when parcels flow through fixed micro-depots, express hubs or dark stores
-served exclusively by motorcycles. The class needs no firm-owned `vehicles` entry if no `services` or `goods` segment uses
-it (`moto: {}`).
+Use [`chain: parcels`](../concepts/parcels.qmd) for fixed micro-depots, express hubs or dark stores served solely by
+motorcycles. Leave the class empty (`moto: {}`) when no `services` or `goods` segment uses it.
 
 ```yaml
 # Standalone snippet for dedicated motorcycle micro-depots / dark stores
@@ -103,32 +101,31 @@ segments:
     stop_minutes: 3.0                       # ASSUMPTION
 ```
 
-Use [`synthesise_depots`](../synthesis/depots.qmd) to assign service areas when you have depot locations (or only their
-count) without catchment polygons.
+Use [`synthesise_depots`](../synthesis/depots.qmd) to generate service areas from depot locations or counts when catchment
+polygons are unavailable.
 
 ### 3. Crowd-shipped / gig motoboys (`gig`)
 
-Use [`chain: gig`](../concepts/gig.qmd) when independent riders bring part of a parcel carrier's volume from the **same**
-depots used by vans. Set `works_for` to the parcel segment and restrict `carriers` to the operators that use gig riders
-(leaving state postal carriers such as Correios on vans only):
+Use [`chain: gig`](../concepts/gig.qmd) when independent riders take part of a parcel carrier's volume from the **same**
+depots as vans. Point `works_for` to the parcel segment and list only carriers that use gig riders in `carriers` (keeping
+state postal carriers such as Correios on vans):
 
-- Each worker is drawn from `households` (and `persons`, if supplied) using a logit on free-flow home-to-depot time
+- Workers are drawn from `households` (and `persons`, if supplied) by a logit on free-flow home-to-depot time
   (`workers.time`).
-- Workers run **before** the vans and prioritise stops in zones that are banned to `lcv` but open to `moto`
+- Gig riders run **before** vans and prioritise stops in zones banned to `lcv` and open to `moto`
   ([bans](../concepts/policies.qmd#bans)).
-- Each worker makes **one tour per day**: `home → depot → stops → home`, bounded by `max_stops` and `max_hours`.
-- The vans of `parcels_van` then route whichever parcels remain.
+- Each rider makes **one tour per day** (`home → depot → stops → home`), capped by `max_stops` and `max_hours`.
+- Vans in `parcels_van` route the remaining parcels.
 
-If your dataset includes person-level attributes (such as `age` or `occupation`), pass `persons: persons.parquet` at the
-top level of `settings.yml` and filter eligible riders via `workers.where`. Note that a household can supply at most one
-gig worker across all `gig` segments combined.
+When person-level attributes (`age`, `occupation`, etc.) are available, set `persons: persons.parquet` at the top level
+of `settings.yml` and filter riders with `workers.where`. Each household supplies at most one gig worker across all `gig`
+segments combined.
 
 ## Complete schema-valid YAML example {#yaml-example}
 
-The example below mirrors the São Paulo `simplefreight 0.2.0` configuration for `motofrete`, `parcels_van` and `gig_moto`
-side by side, plus a midday inner-area van restriction (`bans.inner_van_ban`) to show how gig motoboys absorb stops that
-vans cannot serve during restricted periods. All values not directly observed in Brazilian open data are marked
-`# ASSUMPTION`.
+This configuration mirrors the São Paulo simplefreight 0.2.0 setup for `motofrete`, `parcels_van` and `gig_moto`, with a
+midday inner-area van ban (`bans.inner_van_ban`) that gig motoboys absorb during restricted periods. Values outside
+Brazilian open data are marked `# ASSUMPTION`.
 
 ```yaml
 # Complete simplefreight 0.2.0 example: motofrete + parcels_van + gig_moto
@@ -301,8 +298,8 @@ If your full model also includes goods deliveries by van (`chain: goods`, `vehic
 
 ### Per-class skims
 
-Give `moto` unrestricted car skims (or dedicated lane-filtering skims if you build a motorcycle speed network), while
-keeping truck-restricted and tolled skims on truck classes via the `classes` argument of [`Skims`](../files/skims.qmd):
+Assign unrestricted car skims (or a dedicated lane-filtering network) to `moto`, and truck-restricted, tolled skims to
+truck classes via the `classes` argument of [`Skims`](../files/skims.qmd):
 
 ```python
 model.skims.set_free_flow(car_free_flow, classes=["moto", "lcv"])
@@ -313,19 +310,19 @@ for period in model.periods:
     model.skims.set_road(period.name, truck_skims[period.name], classes=["truck_small", "truck_medium", "truck_large"])
 ```
 
-Passing `classes=["moto"]` separately also lets you test faster motorcycle speeds in congested corridors (lane-filtering)
-without changing van or car travel times. Remember that `skims.set_free_flow` is required because `parcels`, `gig` and
-`goods` use free-flow times to assign depots, gig workers and suppliers.
+Passing `classes=["moto"]` on its own lets you test faster congested speeds (lane-filtering) for motorcycles while
+leaving van and car times untouched. `skims.set_free_flow` is required because `parcels`, `gig` and `goods` use
+free-flow times to assign depots, gig workers and suppliers.
 
 ### PCE handling outside simplefreight
 
-simplefreight outputs **raw vehicles** (`model.trip_matrices(period)`), not passenger-car equivalents. Keep PCE conversion
-outside simplefreight in your AequilibraE assignment wrapper:
+`model.trip_matrices(period)` returns **raw vehicles**. Apply PCE conversion outside simplefreight, in your AequilibraE
+assignment wrapper:
 
-1. Save raw `moto` vehicle trips (together with `lcv` and trucks) into `commercial_{period}.omx` so reporting, validation
-   and emissions stay in vehicle units.
-2. When building the background assignment matrix (`background_{period}.omx`), fold internal commercial motorcycles into
-   the `light` core using your assignment PCE factor — in São Paulo, `pce.moto = 0.33`:
+1. Write raw `moto` trips alongside `lcv` and trucks into `commercial_{period}.omx` so reporting, validation and emissions
+   remain in vehicle units.
+2. When building `background_{period}.omx`, fold internal commercial motorcycles into the `light` core using your
+   assignment PCE factor (`pce.moto = 0.33` in São Paulo):
 
    ```python
    # Raw vehicles from simplefreight stay intact in commercial_{period}.omx
@@ -337,9 +334,8 @@ outside simplefreight in your AequilibraE assignment wrapper:
    )
    ```
 
-3. If your city has reliable classified motorcycle counts and you want motorcycles routed as their own assignment class
-   (with their own tolls, speed curves or lane-filtering factor), add `moto` as a dedicated core of
-   `background_{period}.omx` instead of folding it into `light`.
+3. Where reliable classified motorcycle counts exist and motorcycles need their own tolls, speed curves or lane-filtering
+   factor, add `moto` as a separate core in `background_{period}.omx`.
 
 ### Double-counting guardrail
 
@@ -347,12 +343,11 @@ outside simplefreight in your AequilibraE assignment wrapper:
 ## Exclude commuting motorcycles and moto-taxis
 
 Commercial `moto` in simplefreight covers **goods, parcels and motofrete deliveries only**. Household commuting
-motorcycles and moto-taxis belong in the passenger model — for example, São Paulo's Metrô OD 2023 resident motorcycle
-component (`light_components.motorcycle`, already in PCE). Likewise, published labour counts often bundle delivery riders
-with moto-taxis: IBGE's 2025 experimental platform-work release reports 405,000 motorcycle platform drivers (including
-moto-taxi) versus 325,000 people delivering via apps across all vehicle types. Never calibrate `moto` vehicle-days or
-counts against total registered motorcycles (such as Senatran's municipal fleet) without stripping out private commuting
-and passenger use.
+motorcycles and moto-taxis belong in the passenger model, such as São Paulo's Metrô OD 2023 resident motorcycle component
+(`light_components.motorcycle`, already in PCE). Published labour statistics also bundle delivery riders with moto-taxis:
+IBGE's 2025 experimental platform-work release reports 405,000 motorcycle platform drivers (including moto-taxis) versus
+325,000 app delivery workers across all vehicle types. Strip out private commuting and passenger use before calibrating
+`moto` vehicle-days or counts against total registered motorcycles (such as Senatran's municipal fleet).
 :::
 
 ## Calibration and validation {#calibration}
@@ -363,38 +358,37 @@ Each chain responds to a different set of [`calibrate`](../concepts/calibration.
 | --- | --- | --- | --- |
 | `motofrete` (`services`) | `vehicles` (class `moto`), `vehicle_days`, `stops_per_tour`, `trip_km`, `km`, `km_share` | `classes.moto.vehicles`, `goes_out`, `go_on.constant`, `customers.time`, `start_hours` | São Paulo targets: `7,288.3` vehicle-days, `9.679` stops/tour, `8.1707` km/trip, 64.1% of km in `midday`. |
 | `parcels_moto` / `parcels_van` (`parcels`) | `vehicle_days`, `stops`, `km`, `km_share` | `parcels` rates, `start_hours` | **`trip_km` is not supported on `parcels`:** parcels have no time-decay coefficient, so trip lengths come from depot locations and catchment areas. |
-| `gig_moto` (`gig`) | `vehicle_days`, `stops`, `km`, `trip_km`, `km_share` | `workers.number`, `workers.time`, `start_hours` | Do not pair `vehicle_days` and `km` (or `stops`) on the same `gig` segment — both move `workers.number`. |
+| `gig_moto` (`gig`) | `vehicle_days`, `stops`, `km`, `trip_km`, `km_share` | `workers.number`, `workers.time`, `start_hours` | Do not pair `vehicle_days` with `km` or `stops` on the same `gig` segment; all three move `workers.number`. |
 
 ### Validating against traffic counts
 
-Because most cities do not distinguish commercial delivery motorcycles from private commuting motorcycles on the road,
-compare **total** motorcycles (passenger model + commercial `moto`, converted consistently to vehicles or PCE) against
-classified counts:
+Most cities do not separate commercial delivery motorcycles from private commuting motorcycles on the road, so compare
+**total** motorcycles (passenger model + commercial `moto`, in consistent vehicle or PCE units) against classified counts:
 
-- **Where counts separate motorcycles** (such as São Paulo's peak-hour urban counts `cet_msvp` and highway sensors
-  `artesp_sat`), validate `light_components.motorcycle + commercial moto` directly against the `motorcycle` count column,
-  and keep `light` counts consistent by applying the same `pce.moto` factor to both observed and modelled totals.
-- **Screen automated counts before fitting:** highway sensors can carry severe logging artefacts (for instance, a 2026
-  ARTESP record reports 459,671 motorcycles in one direction and zero the other way). Exclude directional outliers before
-  evaluating RMSE or running [`fit_to_counts`](../files/counts.qmd).
+- **Where counts separate motorcycles** (e.g. São Paulo's peak-hour urban counts `cet_msvp` and highway sensors
+  `artesp_sat`), validate `light_components.motorcycle + commercial moto` against the `motorcycle` count column, and apply
+  the same `pce.moto` factor to observed and modelled `light` totals.
+- **Screen automated counts before fitting:** highway sensors can log severe artefacts (a 2026 ARTESP record shows
+  459,671 motorcycles in one direction and zero the other way). Drop directional outliers before computing RMSE or running
+  [`fit_to_counts`](../files/counts.qmd).
 - **Where counts lump motorcycles with cars**, validate tour metrics (`stops_per_tour`, `trip_km`, `km_share`) against a
-  local survey or operator records rather than asking [`fit_to_counts`](../concepts/calibration.qmd#counts) to infer
-  motorcycle shares from undifferentiated `light` volumes. Remember that `fit_to_counts` should be used only after
-  isolating non-modelled traffic (commuting motorcycles, taxis, buses, externals) in the `other` column.
+  local survey or operator records; undifferentiated `light` volumes cannot identify motorcycle shares in
+  [`fit_to_counts`](../concepts/calibration.qmd#counts). Always isolate non-modelled traffic (commuting motorcycles,
+  taxis, buses, externals) in the `other` column before running `fit_to_counts`.
 
 ## Known limitations and engine boundary {#limitations}
 
-- **On-demand deliveries aren't in the settings above.** Meals, and parcels that go at once from door to door without a
-  depot, are a demand of their own ([`chain: on_demand`](../concepts/on_demand.qmd)), which `gig` workers bring. The
-  riders of the third pattern can do both, for example with `works_for: [meals, parcels_van]`: orders go first, and
-  parcels fill the time in between ([gig deliveries](../concepts/gig.qmd)).
-- **One tour per worker-day.** Each `gig_moto` worker performs a single `home → depot → stops → home` tour and does not
-  return to the depot for a second wave.
-- **One worker per household.** Across all `gig` segments combined, a household can supply at most one worker.
-- **Depot loading time is not modelled.** Travel and stop service time (`stop_minutes`) are counted in `max_hours`, but
-  queuing and loading at the depot are omitted.
-- **Independence from the passenger model.** The residents' model does not know that a person is working as a gig courier
-  in simplefreight, so the same synthetic person can simultaneously have a commuting or discretionary tour.
-- **Data gaps remain assumptions.** No open Brazilian survey provides motorcycle tour counts, depot-to-rider distances,
-  stop service durations or platform parcel splits; vary `# ASSUMPTION` parameters across low/high scenarios when testing
-  policy impacts.
+- **On-demand deliveries are omitted above.** Meals and immediate door-to-door parcels use
+  [`chain: on_demand`](../concepts/on_demand.qmd), served by `gig` workers. Riders in the third pattern can serve both
+  via `works_for: [meals, parcels_van]`: on-demand orders take priority and depot parcels fill the gaps
+  ([gig deliveries](../concepts/gig.qmd)).
+- **One tour per worker-day.** Each `gig_moto` rider makes a single `home → depot → stops → home` tour, with no return
+  to the depot for a second wave.
+- **One worker per household.** A household supplies at most one worker across all `gig` segments combined.
+- **No depot loading time.** `max_hours` counts travel and stop service time (`stop_minutes`), omitting depot queuing and
+  loading.
+- **Independent from the passenger model.** The residents' model does not track gig couriers, so one synthetic person can
+  be assigned both a gig shift and a commuting or discretionary tour.
+- **Unobserved parameters remain assumptions.** No open Brazilian survey reports motorcycle tour counts, depot-to-rider
+  distances, stop service durations or platform parcel splits; test `# ASSUMPTION` parameters across low and high
+  scenarios for policy work.
