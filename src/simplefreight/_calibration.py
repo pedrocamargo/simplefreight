@@ -6,6 +6,7 @@ import copy
 import logging
 import math
 from collections.abc import Sequence
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,7 +24,9 @@ if TYPE_CHECKING:
 MEASURES = ("vehicles", "vehicle_days", "stops", "km", "stops_per_tour", "trip_km", "km_share", "stops_share")
 COLUMNS = ["measure", "group", "industry", "period", "stops", "target"]
 MAX_STEP = 2.0  # largest change of a constant, or of the log of a rate or coefficient, in one iteration
-FIRST_HOURS = 0.003  # weight of the start hours of the settings against 1 of the targets of km_share
+# Weights of the squared steps between the logs of the factors of start hours in a row, against 1 of the divergence of
+# the shares of the km from their targets. The first gives back smooth hours from the shares that they lead to
+ROUGHNESS = 3e-4, 1e-3, 3e-3, 1e-2, 3e-2, 0.1, 0.3
 # Stops that hold the weight of a zone to 1, as those of a run are mostly chance where they are few. 10 to 15 came
 # closest to the zone totals on other simulated days in Chicago, with 30 to 60 stops a zone
 FIRST_STOPS = 15
@@ -79,7 +82,13 @@ def calibrate(
         for rows in profiles:
             of_segments = {name: first_hours[name] for _, name in levers[rows[0]]}
             value[rows], best, new = _fit_hours(
-                model._last(), settings, table["group"][rows[0]], of_segments, goal[rows]
+                model._last(),
+                settings,
+                model._inputs.rules.banned,
+                table["group"][rows[0]],
+                of_segments,
+                goal[rows],
+                tolerance,
             )
             error[rows] = np.abs(value[rows] - best)
             hours |= new
@@ -353,46 +362,160 @@ def _measure(model: FreightModel, table: pd.DataFrame) -> np.ndarray:
 
 
 def _fit_hours(
-    day: Day, settings: Settings, group: str, first_hours: dict[str, dict[int, float]], goal: np.ndarray
+    day: Day,
+    settings: Settings,
+    banned: np.ndarray,
+    group: str,
+    first_hours: dict[str, dict[int, float]],
+    goal: np.ndarray,
+    tolerance: float,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, dict[int, float]]]:
     """The share of the km of a segment or class in each period of the last run, the best that other start hours give,
     and these by segment
 
     A vehicle that starts its first tour of a segment in an hour drives in each period what those of the last run do.
     Its next tours leave when it is back, whatever their start hour. As the first tour has the earliest of the hours
-    that all its tours drew, the shares move less the more tours a vehicle makes.
+    that all its tours drew, the shares move less the more tours a vehicle makes. Where bans leave a vehicle only some
+    of the hours, their shares count among these alone.
+
+    The start hours are the first ones times factors, and of those that come about as near to the targets, the ones
+    whose factors differ least from an hour to the next. Else targets out of reach would send all vehicles out at once.
     """
     n_segments, n_periods = len(settings.segments), len(settings.periods)
-    where = [list(settings.segments).index(name) for name in first_hours]
-    of_vehicle = day.vehicle.astype(np.int64) * n_segments + day.segment
-    first_start = np.full(len(day.vehicle_class) * n_segments, np.inf)
-    np.minimum.at(first_start, of_vehicle, day.start)
-    start = day.segment.astype(np.int64) * 24 + (first_start[of_vehicle] // 60).astype(np.int64) % 24
-    cell = start[day.tour] * n_periods + day.period
+    where = np.array([list(settings.segments).index(name) for name in first_hours])
+    # By vehicle of a segment, of which the first tour is that which starts first
+    code, first_tour, of_vehicle = np.unique(
+        day.vehicle.astype(np.int64) * n_segments + day.segment, return_index=True, return_inverse=True
+    )
+    segment, hour = code % n_segments, (day.start[first_tour] // 60).astype(np.int64) % 24
     trip_km = day.trip_km * _of_group(day, settings, group)[day.tour]
-    km = np.bincount(cell, trip_km, n_segments * 24 * n_periods).reshape(n_segments, 24, n_periods)[where]
+    cell = of_vehicle[day.tour] * n_periods + day.period
+    km = np.bincount(cell, trip_km, len(code) * n_periods).reshape(-1, n_periods)
 
     def table(hours: list[dict[int, float]]) -> np.ndarray:
         share = np.array([[of.get(hour, 0.0) for hour in range(24)] for of in hours])
         return share / share.sum(axis=1, keepdims=True)
 
     first = table(list(first_hours.values()))
-    now = share = table([settings.segments[name]["start_hours"] for name in first_hours])
-    km_per_share = np.divide(km, now[:, :, None], out=np.zeros_like(km), where=now[:, :, None] > 0)
-    of_hour = km_per_share.sum(axis=2)
-    for _ in range(200):  # expectation-maximisation of the share of each start hour
-        by_period = np.einsum("sh,shp->p", share, km_per_share)
-        pull = km_per_share @ np.divide(goal * by_period.sum(), by_period, out=np.ones(n_periods), where=by_period > 0)
-        share = share * np.divide(pull, of_hour, out=np.ones_like(pull), where=of_hour > 0)
-        share = (share / share.sum(axis=1, keepdims=True) + FIRST_HOURS * first) / (1 + FIRST_HOURS)
-    best = np.einsum("sh,shp->p", share, km_per_share)
+    now = table([settings.segments[name]["start_hours"] for name in first_hours])
+    # Those with the same hours to choose from, and those that have no choice
+    row = np.full(n_segments, -1)
+    row[where] = np.arange(len(where))
+    mine = row[segment] >= 0
+    may = _open_hours(day, settings, banned, first_tour, of_vehicle, hour) & (first > 0)[row[segment]]
+    chose = mine & may[np.arange(len(hour)), hour]
+    if not chose.any():
+        value = km[mine].sum(axis=0) / km[mine].sum()
+        return value, value, {}
+    held = (may[chose] < (first > 0)[row[segment[chose]]]).any(axis=1)
+    kinds, kind = np.unique(
+        (row[segment[chose]] * 2 + held) << 24 | may[chose] @ (1 << np.arange(24)), return_inverse=True
+    )
+    of, open_at = kinds >> 25, (kinds[:, None] >> np.arange(24) & 1).astype(float)
+    cell = (kind * 24 + hour[chose])[:, None] * n_periods + np.arange(n_periods)
+    km_per_share = np.bincount(cell.ravel(), km[chose].ravel(), len(kinds) * 24 * n_periods)
+    km_per_share = km_per_share.reshape(-1, 24, n_periods)
+    had = now[of] * open_at
+    km_per_share *= np.divide(had.sum(axis=1, keepdims=True), had, out=np.zeros_like(had), where=had > 0)[:, :, None]
+    # The km of a segment, and of those of it that bans hold, don't change: an hour gains nothing by its longer tours
+    group_of, begin = np.unique(kinds >> 24, return_index=True)
+    slices = [slice(*k) for k in pairwise([*begin, len(of)])]
+    total = np.add.reduceat(np.bincount(kind, km[chose].sum(axis=1)), begin)
+    others = km[mine & ~chose].sum(axis=0)
+    all_km = others.sum() + total.sum()
+
+    # The logs of the factors, by Newton's method with Marquardt's damping
+    s, h = np.nonzero(first)
+    rough = np.zeros((len(s), len(s)))
+    for i in range(len(where)):
+        at = np.flatnonzero(s == i)
+        after = np.roll(at, -1)
+        weight = 1 / ((h[after] - h[at] - 1) % 24 + 1)
+        for a, b, c in ((at, at, 1), (after, after, 1), (at, after, -1), (after, at, -1)):
+            np.add.at(rough, (a, b), c * weight)
+
+    def shares(log: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The part of the km in each period and its change with each log"""
+        share = np.zeros_like(first)
+        share[s, h] = first[s, h] * np.exp(log - log.max())
+        share = share[of] * open_at
+        share /= share.sum(axis=1, keepdims=True)
+        mean = np.einsum("kh,khp->kp", share, km_per_share)
+        by_period = np.add.reduceat(mean, begin)
+        change = np.array([np.einsum("kh,khp->hp", share[k], km_per_share[k]) - share[k].T @ mean[k] for k in slices])
+        scale = total / np.maximum(by_period.sum(axis=1), 1e-9)
+        by_period *= scale[:, None]
+        profile = by_period / np.maximum(total, 1e-9)[:, None]
+        change = scale[:, None, None] * (change - change.sum(axis=2, keepdims=True) * profile[:, None])
+        change = np.array([change[group_of >> 1 == i].sum(axis=0) for i in range(len(where))])[s, h]
+        return (others + by_period.sum(axis=0)) / all_km, change / all_km
+
+    def nearest(log: np.ndarray, weight: float) -> tuple[np.ndarray, np.ndarray]:
+        """The logs with the least divergence and roughness, from others on, and the part of the km in each period"""
+
+        def cost(log: np.ndarray, part: np.ndarray) -> float:
+            return float(weight * log @ rough @ log - goal @ np.log(np.maximum(part, 1e-9)))
+
+        (part, change), damping = shares(log), 1e-3
+        for _ in range(100):
+            pull = np.divide(goal, part, out=np.zeros(n_periods), where=part > 0)
+            curve = np.divide(pull, part, out=np.zeros(n_periods), where=part > 0)
+            matrix = change * curve @ change.T + 2 * weight * rough + damping * np.eye(len(log))
+            step = np.linalg.solve(matrix, 2 * weight * rough @ log - change @ pull)
+            new, turn = shares(log - step)
+            if cost(log - step, new) < cost(log, part):
+                log, part, change, damping = log - step, new, turn, max(damping / 4, 1e-6)
+                if np.abs(step).max() < 0.01:
+                    break
+            else:
+                damping *= 8
+        return log, part
+
+    log, best = nearest(np.log(now[s, h] / first[s, h]), ROUGHNESS[0])
+    miss = np.abs(best - goal).max()
+    most = min(1.25 * miss, miss + 0.05) + tolerance / 2  # the miss that smoother hours may have
+    for weight in ROUGHNESS[1:]:
+        smoother, part = nearest(log, weight)
+        if np.abs(part - goal).max() > most:
+            break
+        log, best = smoother, part
     tours = np.bincount(day.segment, minlength=n_segments)
-    vehicles = np.bincount(np.unique(of_vehicle) % n_segments, minlength=n_segments)
-    step = (vehicles / np.maximum(tours, 1))[where][:, None]
+    step = (np.bincount(segment, minlength=n_segments) / np.maximum(tours, 1))[where][:, None]
+    share = np.zeros_like(first)
+    share[s, h] = first[s, h] * np.exp(log - log.max())
     share = now * np.divide(share, now, out=np.zeros_like(now), where=now > 0) ** step
     share /= share.sum(axis=1, keepdims=True)
     hours = {name: {h: float(share[i, h]) for h in of} for i, (name, of) in enumerate(first_hours.items())}
-    return km.sum(axis=(0, 1)) / km.sum(), best / best.sum(), hours
+    return km.sum(axis=0) / km.sum(), best, hours
+
+
+def _open_hours(
+    day: Day, settings: Settings, banned: np.ndarray, first_tour: np.ndarray, of_vehicle: np.ndarray, hour: np.ndarray
+) -> np.ndarray:
+    """bool (vehicles, 24), whether the bans let the first tour of each vehicle start in each hour
+
+    The zone where it starts must be open then. So must that of the depot of a gig worker, and for a planned tour, each
+    zone when it sets out for it.
+    """
+    chain = np.array([of["chain"] for of in settings.segments.values()])[day.segment]
+    of_first = np.zeros(len(chain), bool)
+    of_first[first_tour] = True
+    begins = np.diff(day.tour, prepend=-1) > 0
+    goes = np.isin(chain, ["goods", "parcels"])[day.tour] | (begins & (chain == "gig")[day.tour])
+    trip = np.flatnonzero(of_first[day.tour] & goes)
+    vehicle = np.concatenate([np.arange(len(first_tour)), of_vehicle[day.tour[trip]]])
+    zone = np.concatenate([day.start_zone[first_tour], day.destination[trip]])
+    clock = np.concatenate([day.start[first_tour], day.departure[trip]])
+    who = day.vehicle[first_tour][vehicle]
+    shut = banned[day.vehicle_class[who], day.electric[who].astype(np.int64), :, zone]  # (zones to be open, periods)
+    some = shut.any(axis=1)
+    vehicle, shut = vehicle[some], shut[some]
+    later = (clock[some] // 60).astype(np.int64) - hour[vehicle]
+    shut = np.take_along_axis(shut, settings.period_of_hour[(later[:, None] + np.arange(24)) % 24], axis=1)
+    may = np.ones((len(hour), 24), bool)
+    np.logical_and.at(may, vehicle, ~shut.astype(bool))
+    may[np.arange(len(hour)), hour] = True
+    return may
 
 
 def _scale(rates: dict[str, float], factor: float) -> None:

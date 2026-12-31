@@ -53,6 +53,12 @@ km in one period, and long rounds may not fit in `max_hours`. The calibration th
 all targets together, so that the others are still met, and a warning names those that it misses. Remove a target that
 stays out of reach, as its setting would otherwise go to an extreme for nothing.
 
+Many sets of start hours give almost the same `km_share`, as tours last for hours. Of those about as near to the
+targets, the calibration takes the ones that stray most smoothly from the hours in the settings, so that no hour gets
+most of the tours by chance. Start from smooth hours, even ones if you know no better, and go back to them before you
+calibrate again. Where [bans](policies.qmd) leave a vehicle only some hours to start in, it keeps to those whatever the
+shares of the others, and the calibration counts on that.
+
 ## By industry and size {#industries}
 
 Three measures can have targets by industry, by size of the firm, or both. Each industry then gets a rate of its own, and

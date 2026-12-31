@@ -43,8 +43,9 @@ industry, and the last has no end:
 | stops | parcels | households | | 1200 |
 
 `km_share` takes a row for every period, with shares that add up to 1: the part of the day's km that is of trips starting
-in each. They come from hourly counts of the class. Only the start hours that already have a share can change, so give a
-small one to every hour that vehicles may start in.
+in each. They come from hourly counts of the class, without the through traffic, or from a survey. Only the start hours
+that already have a share can change, so give one to every hour that vehicles may start in.
+[Smooth ones](../concepts/calibration.qmd#targets) stay smooth.
 
 `stops_share` is for goods with [rounds of each firm](../concepts/goods.qmd#rounds). It takes a row for every band of
 stops, with shares that add up to 1: the part of the tours that have so many. A band is named by its fewest stops, the

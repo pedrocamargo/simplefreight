@@ -456,9 +456,9 @@ class FreightModel:
             - `stops_per_tour` shifts the constant of `go_on`, of services only.
             - `km_share`, with a column `period`, changes the start hours, of those that have a share: the part of the
               day's km that is of the trips that start in each period. Tours last hours, so that some profiles are out
-              of reach; the start hours are then the nearest, and stay close to those that they were. Gig workers who
-              bring orders drive when there are some, so this isn't for them, and a segment of orders has only `stops`
-              and `trip_km`.
+              of reach. Of the start hours about as near to the targets, it takes those that stray most smoothly from
+              the ones in the settings. Gig workers who bring orders drive when there are some, so this isn't for
+              them, and a segment of orders has only `stops` and `trip_km`.
             - `stops_share`, with a column `stops`, the fewest stops of each band from 1 on, changes the shares of
               `max_stops`, of goods whose firms have rounds of their own: the part of the tours with the stops of the
               band. Rounds too long for a day are out of reach.
