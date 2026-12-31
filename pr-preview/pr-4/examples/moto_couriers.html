@@ -1,0 +1,1581 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.10">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Model own-account motofrete, motorcycle parcel micro-depots and crowd-shipped gig motoboys as a dedicated moto class in simplefreight 0.2.0.">
+
+<title>Moto-couriers and motorcycle parcel delivery – simplefreight</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../examples/counts.html" rel="prev">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-81a50abd74e7d1b19150c5e2ab14bd41.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-dark-81a3778d4659a795db514849b41009b6.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-81a50abd74e7d1b19150c5e2ab14bd41.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-62baea4f94845cbfeb45e3fd89a9154d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-d819df549877433d3354d5706d09d1ac.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-62baea4f94845cbfeb45e3fd89a9154d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script src="../site_libs/quarto-diagram/mermaid.min.js"></script>
+<script src="../site_libs/quarto-diagram/mermaid-init.js"></script>
+<link href="../site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
+
+
+<link rel="stylesheet" href="../theme/tokens.css">
+<link rel="stylesheet" href="../theme/site.css">
+</head>
+
+<body class="nav-sidebar docked nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          toggle.setAttribute("aria-checked", alternate ? "true" : "false");
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+    }
+    // Hack to workaround the fact that safari doesn't
+    // properly recolor the scrollbar when toggling (#1455).
+    // Not run on load: stylesheets are set before first paint there, and
+    // scrolling would undo the scroll to a URL fragment (#14973).
+    // The one pixel nudge keeps the reader where they were.
+    const refreshSafariScrollbar = () => {
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        const scrollY = window.scrollY;
+        window.scrollTo(0, scrollY > 0 ? scrollY - 1 : 1);
+        setTimeout(() => {
+          window.scrollTo(0, scrollY);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      refreshSafariScrollbar();
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      refreshSafariScrollbar();
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">simplefreight</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../concepts/index.html"> 
+<span class="menu-text">Concepts</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../setup.html"> 
+<span class="menu-text">Model structure</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../synthesis/index.html"> 
+<span class="menu-text">Firms and depots</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link active" href="../examples/index.html" aria-current="page"> 
+<span class="menu-text">Examples</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../api/index.html"> 
+<span class="menu-text">API reference</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../development.html"> 
+<span class="menu-text">Development</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../explore/index.html"> 
+<span class="menu-text">Visualise your own model</span></a>
+  </li>  
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/pedrocamargo/simplefreight"> <i class="bi bi-github" role="img" aria-label="GitHub repository">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <button type="button" role="switch" aria-checked="false" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode" aria-label="Toggle dark mode"><i class="bi"></i></button>
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav" aria-label="Toolbar">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <a class="flex-grow-1 no-decor" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+          <h1 class="quarto-secondary-nav-title">Moto-couriers and motorcycle parcel delivery</h1>
+        </a>     
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto" aria-label="Section">
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Examples</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" aria-controls="quarto-sidebar-section-1" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-1-label">Full runs</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-1" aria-labelledby="quarto-sidebar-section-1-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/aequilibrae_project.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A full run on an AequilibraE project</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/bans.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A truck ban and a daily charge in the centre</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/electric_fleets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Electric fleets and a ban in the centre</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" aria-controls="quarto-sidebar-section-2" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-2-label">Step by step</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-2" aria-labelledby="quarto-sidebar-section-2-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/decisions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Decision by decision</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/meals.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Meals on demand</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/motorcycle_parcels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Parcels by motorcycle, from door to door</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/keyed_draws.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">What changes between two runs</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" aria-controls="quarto-sidebar-section-3" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-3-label">Lists</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-3" aria-labelledby="quarto-sidebar-section-3-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/synthetic_firms.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Synthetic firms</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/parcel_depots.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Parcel depots</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" aria-controls="quarto-sidebar-section-4" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-4-label">Calibration</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-4" aria-labelledby="quarto-sidebar-section-4-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/calibration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Calibrating to totals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/counts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Fitting the rates to traffic counts</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <button type="button" class="sidebar-item-text sidebar-item-toggle sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" aria-controls="quarto-sidebar-section-5" aria-expanded="true">
+ <span class="menu-text" id="quarto-sidebar-section-5-label">Guides</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <ul id="quarto-sidebar-section-5" aria-labelledby="quarto-sidebar-section-5-label" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/moto_couriers.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Moto-couriers and motorcycle parcel delivery</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#why-separate" id="toc-why-separate" class="nav-link active" data-scroll-target="#why-separate">Why moto-couriers belong in their own class</a></li>
+  <li><a href="#three-patterns" id="toc-three-patterns" class="nav-link" data-scroll-target="#three-patterns">Three ways to model moto-couriers in simplefreight 0.2.0</a>
+  <ul class="collapse">
+  <li><a href="#firm-based-b2bb2c-motofrete-services" id="toc-firm-based-b2bb2c-motofrete-services" class="nav-link" data-scroll-target="#firm-based-b2bb2c-motofrete-services">1. Firm-based B2B/B2C motofrete (<code>services</code>)</a></li>
+  <li><a href="#depot-based-motorcycle-parcel-hubs-parcels" id="toc-depot-based-motorcycle-parcel-hubs-parcels" class="nav-link" data-scroll-target="#depot-based-motorcycle-parcel-hubs-parcels">2. Depot-based motorcycle parcel hubs (<code>parcels</code>)</a></li>
+  <li><a href="#crowd-shipped-gig-motoboys-gig" id="toc-crowd-shipped-gig-motoboys-gig" class="nav-link" data-scroll-target="#crowd-shipped-gig-motoboys-gig">3. Crowd-shipped / gig motoboys (<code>gig</code>)</a></li>
+  </ul></li>
+  <li><a href="#yaml-example" id="toc-yaml-example" class="nav-link" data-scroll-target="#yaml-example">Complete schema-valid YAML example</a></li>
+  <li><a href="#assignment" id="toc-assignment" class="nav-link" data-scroll-target="#assignment">Network, skims, bans and assignment integration</a>
+  <ul class="collapse">
+  <li><a href="#per-class-skims" id="toc-per-class-skims" class="nav-link" data-scroll-target="#per-class-skims">Per-class skims</a></li>
+  <li><a href="#pce-handling-outside-simplefreight" id="toc-pce-handling-outside-simplefreight" class="nav-link" data-scroll-target="#pce-handling-outside-simplefreight">PCE handling outside simplefreight</a></li>
+  <li><a href="#double-counting-guardrail" id="toc-double-counting-guardrail" class="nav-link" data-scroll-target="#double-counting-guardrail">Double-counting guardrail</a></li>
+  </ul></li>
+  <li><a href="#calibration" id="toc-calibration" class="nav-link" data-scroll-target="#calibration">Calibration and validation</a>
+  <ul class="collapse">
+  <li><a href="#validating-against-traffic-counts" id="toc-validating-against-traffic-counts" class="nav-link" data-scroll-target="#validating-against-traffic-counts">Validating against traffic counts</a></li>
+  </ul></li>
+  <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Known limitations and engine boundary</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title d-none d-lg-block">Moto-couriers and motorcycle parcel delivery</h1>
+</div>
+
+<div>
+  <div class="description">
+    Model own-account motofrete, motorcycle parcel micro-depots and crowd-shipped gig motoboys as a dedicated moto class in simplefreight 0.2.0.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<p>In many Latin American, South Asian and Southeast Asian cities, commercial motorcycles carry a large share of urban parcel, document and small-goods deliveries. In simplefreight 0.2.0, you can model them as a dedicated <code>moto</code> vehicle class using the existing <code>services</code>, <code>parcels</code> and <code>gig</code> chains, with no engine changes.</p>
+<p>Below are the evidence for separating motorcycles from light commercial vehicles (<code>lcv</code>), the three modelling patterns, a schema-valid <code>settings.yml</code> adapted from the São Paulo metropolitan model, and notes on skims, passenger-car equivalents (PCE), bans, calibration and traffic counts.</p>
+<section id="why-separate" class="level2">
+<h2 class="anchored" data-anchor-id="why-separate">Why moto-couriers belong in their own class</h2>
+<p>Bundling motorcycles into <code>lcv</code> masks their distinct tour structure, spatial reach, road footprint and policy response. The São Paulo CET <em>Pesquisa OD de Cargas</em> (2015–16; 3,001 companies, 12,424 movements) shows the gap once <code>MOTOCICLETA</code> (<code>TIPO_VEIC_MOV == 1</code>) is separated from <code>UTILITARIO</code> and <code>OUTROVEIC</code>:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 27%">
+<col style="width: 36%">
+<col style="width: 36%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Indicator (CET OD Cargas 2015–16)</th>
+<th style="text-align: right;"><code>moto</code> (<code>MOTOCICLETA</code>)</th>
+<th style="text-align: right;"><code>lcv</code> (vans, no motorcycles)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Share of weighted survey movements</td>
+<td style="text-align: right;">13.8% (1,243 movements)</td>
+<td style="text-align: right;">34% (before unbundling <code>OUTROVEIC</code>)</td>
+</tr>
+<tr class="even">
+<td>Local share within RMSP (zone ≤ 76)</td>
+<td style="text-align: right;">97.3% (95.2% receipts, 98.6% sent)</td>
+<td style="text-align: right;">lower for goods deliveries</td>
+</tr>
+<tr class="odd">
+<td>Mean stops per tour (local dominant firms)</td>
+<td style="text-align: right;">9.68 (<code>n = 33</code>)</td>
+<td style="text-align: right;">4.91 (<code>n = 660</code>)</td>
+</tr>
+<tr class="even">
+<td>Mean trip distance (local dominant firms)</td>
+<td style="text-align: right;">8.17 km (87.3 km/tour)</td>
+<td style="text-align: right;">8.77 km (51.8 km/tour)</td>
+</tr>
+<tr class="odd">
+<td>Destination-choice time coefficient (49 × 49 midday skims)</td>
+<td style="text-align: right;">−0.1004 (<code>[-0.1190, -0.0846]</code>)</td>
+<td style="text-align: right;">−0.0781 (<code>[-0.0869, -0.0708]</code>)</td>
+</tr>
+<tr class="even">
+<td>Household stop share (destination choice)</td>
+<td style="text-align: right;">0.339 (<code>[0.161, 0.559]</code>)</td>
+<td style="text-align: right;">0.131 (<code>[0.053, 0.227]</code>)</td>
+</tr>
+<tr class="odd">
+<td>Firm-size Poisson MLE elasticity (tours vs jobs)</td>
+<td style="text-align: right;">0.188 (<code>[-0.023, 0.412]</code>)</td>
+<td style="text-align: right;">0.253 (<code>[0.195, 0.303]</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>For reference, São Paulo’s truck fleet elasticity is much steeper (<code>0.493</code>, 90% CI <code>[0.415, 0.577]</code>). Merging motorcycles into <code>lcv</code> distorts four areas:</p>
+<ul>
+<li><strong>Tour intensity:</strong> motorcycle couriers make nearly twice as many stops per tour and cover longer daily distances than local vans.</li>
+<li><strong>Customer mix:</strong> a third of internal <code>motofrete</code> stops go to households, compared with roughly an eighth for vans.</li>
+<li><strong>Road capacity and PCE:</strong> motorcycles use far less road space than vans (e.g.&nbsp;<code>pce.moto = 0.33</code> versus <code>pce.lcv = 1.0</code> in São Paulo).</li>
+<li><strong>Policy response:</strong> urban truck and van restrictions (delivery windows, cordons, clean-air zones) often shift parcels from vans onto two-wheelers.</li>
+</ul>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Sample size and age caveat
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Only 69 surveyed São Paulo firms reported owning a <code>MOTOCICLETA</code> (33 local motorcycle-dominant firms in the tour averages above), and the 2015–16 survey predates much of today’s platform parcel growth. Use these figures as grounds to separate the class, and pair them with local counts or current operator data when calibrating.</p>
+</div>
+</div>
+</section>
+<section id="three-patterns" class="level2">
+<h2 class="anchored" data-anchor-id="three-patterns">Three ways to model moto-couriers in simplefreight 0.2.0</h2>
+<p>All three commercial motorcycle markets map onto existing simplefreight chains:</p>
+<div class="cell" data-layout-align="default">
+<div class="cell-output-display">
+<div>
+<p></p><figure class="figure"><p></p>
+<div>
+
+<pre class="mermaid mermaid-js">flowchart LR
+  F[("Firms&lt;br/&gt;(own-account)")] --&gt; M["motofrete&lt;br/&gt;(chain: services, class: moto)"]
+  H[("Households&lt;br/&gt;and firms")] --&gt; P["parcels_van&lt;br/&gt;(chain: parcels, class: lcv)"]
+  P --&gt; D["Carrier depot"]
+  D --&gt; G["gig_moto&lt;br/&gt;(chain: gig, class: moto)"]
+  D --&gt; V["Van tours (lcv)"]
+  H --&gt; PM["parcels_moto&lt;br/&gt;(chain: parcels, class: moto)"]
+  PM --&gt; MD["Micro-depot / dark store"]
+  M &amp; G &amp; PM --&gt; MAT["commercial_{period}.omx&lt;br/&gt;(raw moto vehicles)"]
+  MAT --&gt; BG["background_{period}.omx&lt;br/&gt;(light core × pce.moto)"]
+</pre>
+</div>
+<p></p></figure><p></p>
+</div>
+</div>
+</div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Market</th>
+<th>Chain &amp; class</th>
+<th>Typical operations</th>
+<th>Tour shape</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Firm-based B2B/B2C motofrete</strong></td>
+<td><code>chain: services</code>, <code>class: moto</code></td>
+<td>Own-account couriers, pharmacies, spare-parts shops, documents, small retail</td>
+<td><code>firm → customer₁ → … → firm</code> (sequential logit, <code>go_on</code>)</td>
+</tr>
+<tr class="even">
+<td><strong>Depot-based motorcycle parcel hubs</strong></td>
+<td><code>chain: parcels</code>, <code>class: moto</code></td>
+<td>Dedicated motorcycle micro-depots, dark stores, express courier hubs</td>
+<td><code>depot → stops → depot</code> (planned VRPTW-style tours)</td>
+</tr>
+<tr class="odd">
+<td><strong>Crowd-shipped / gig motoboys</strong></td>
+<td><code>chain: gig</code>, <code>class: moto</code>, <code>works_for: parcels_van</code></td>
+<td>Platform couriers picking up parcels at a shared depot (e.g.&nbsp;Mercado Livre Flex, Loggi, Lalamove style)</td>
+<td><code>home → depot → stops → home</code> (1 tour per worker-day)</td>
+</tr>
+</tbody>
+</table>
+<section id="firm-based-b2bb2c-motofrete-services" class="level3">
+<h3 class="anchored" data-anchor-id="firm-based-b2bb2c-motofrete-services">1. Firm-based B2B/B2C motofrete (<code>services</code>)</h3>
+<p>Use <a href="../concepts/services.html"><code>chain: services</code></a> when firms own the motorcycles (pharmacies, auto-parts dealers, offices, restaurants with own riders, base-dispatched courier agencies) and pick stops sequentially. <code>classes.moto</code> sets <code>vehicles</code> and <code>jobs_power</code> on firms; <code>goes_out</code> sets the daily active share per industry.</p>
+<p>In São Paulo, 69 surveyed firms reported owning motorcycles while 373 sent goods by motorcycle. Industry shares in <code>classes.moto.vehicles</code> were therefore inferred from <code>MOTOCICLETA</code> sent movements, with <code>goes_out</code> initialised at <code>0.85</code> to leave headroom below <code>1.0</code> for calibration.</p>
+</section>
+<section id="depot-based-motorcycle-parcel-hubs-parcels" class="level3">
+<h3 class="anchored" data-anchor-id="depot-based-motorcycle-parcel-hubs-parcels">2. Depot-based motorcycle parcel hubs (<code>parcels</code>)</h3>
+<p>Use <a href="../concepts/parcels.html"><code>chain: parcels</code></a> for fixed micro-depots, express hubs or dark stores served solely by motorcycles. Leave the class empty (<code>moto: {}</code>) when no <code>services</code> or <code>goods</code> segment uses it.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Standalone snippet for dedicated motorcycle micro-depots / dark stores</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">segments</span><span class="kw">:</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">parcels_moto</span><span class="kw">:</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">chain</span><span class="kw">:</span><span class="at"> parcels</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">class</span><span class="kw">:</span><span class="at"> moto</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">parcels</span><span class="kw">:</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">households</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">constant</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.03</span><span class="kw">}</span><span class="co">          # ASSUMPTION: stops/HH/weekday via micro-depot</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">firms</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">other_retail</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.04</span><span class="kw">,</span><span class="at"> </span><span class="fu">services</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.03</span><span class="kw">}</span><span class="co">  # ASSUMPTION</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">jobs_power</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.5</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">carriers</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">microdepot_express</span><span class="kw">:</span><span class="at"> </span><span class="fl">1.0</span><span class="kw">}</span><span class="co">     # zone column naming the serving micro-depot</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">start_hours</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">8</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.2</span><span class="kw">,</span><span class="at"> </span><span class="fu">9</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.25</span><span class="kw">,</span><span class="at"> </span><span class="fu">10</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.2</span><span class="kw">,</span><span class="at"> </span><span class="fu">13</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.15</span><span class="kw">,</span><span class="at"> </span><span class="fu">14</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.15</span><span class="kw">,</span><span class="at"> </span><span class="fu">15</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.05</span><span class="kw">}</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">max_stops</span><span class="kw">:</span><span class="at"> </span><span class="dv">25</span><span class="co">                           # ASSUMPTION</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">max_hours</span><span class="kw">:</span><span class="at"> </span><span class="fl">6.0</span><span class="co">                          # ASSUMPTION</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">stop_minutes</span><span class="kw">:</span><span class="at"> </span><span class="fl">3.0</span><span class="co">                       # ASSUMPTION</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Use <a href="../synthesis/depots.html"><code>synthesise_depots</code></a> to generate service areas from depot locations or counts when catchment polygons are unavailable.</p>
+</section>
+<section id="crowd-shipped-gig-motoboys-gig" class="level3">
+<h3 class="anchored" data-anchor-id="crowd-shipped-gig-motoboys-gig">3. Crowd-shipped / gig motoboys (<code>gig</code>)</h3>
+<p>Use <a href="../concepts/gig.html"><code>chain: gig</code></a> when independent riders take part of a parcel carrier’s volume from the <strong>same</strong> depots as vans. Point <code>works_for</code> to the parcel segment and list only carriers that use gig riders in <code>carriers</code> (keeping state postal carriers such as Correios on vans):</p>
+<ul>
+<li>Workers are drawn from <code>households</code> (and <code>persons</code>, if supplied) by a logit on free-flow home-to-depot time (<code>workers.time</code>).</li>
+<li>Gig riders run <strong>before</strong> vans and prioritise stops in zones banned to <code>lcv</code> and open to <code>moto</code> (<a href="../concepts/policies.html#bans">bans</a>).</li>
+<li>Each rider makes <strong>one tour per day</strong> (<code>home → depot → stops → home</code>), capped by <code>max_stops</code> and <code>max_hours</code>.</li>
+<li>Vans in <code>parcels_van</code> route the remaining parcels.</li>
+</ul>
+<p>When person-level attributes (<code>age</code>, <code>occupation</code>, etc.) are available, set <code>persons: persons.parquet</code> at the top level of <code>settings.yml</code> and filter riders with <code>workers.where</code>. Each household supplies at most one gig worker across all <code>gig</code> segments combined.</p>
+</section>
+</section>
+<section id="yaml-example" class="level2">
+<h2 class="anchored" data-anchor-id="yaml-example">Complete schema-valid YAML example</h2>
+<p>This configuration mirrors the São Paulo simplefreight 0.2.0 setup for <code>motofrete</code>, <code>parcels_van</code> and <code>gig_moto</code>, with a midday inner-area van ban (<code>bans.inner_van_ban</code>) that gig motoboys absorb during restricted periods. Values outside Brazilian open data are marked <code># ASSUMPTION</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Complete simplefreight 0.2.0 example: motofrete + parcels_van + gig_moto</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Adapted from the São Paulo metropolitan model (CET OD Cargas 2015-16 unbundled MOTOCICLETA).</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">seed</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="fu">replications</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="fu">zones</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">database</span><span class="kw">:</span><span class="at"> ../../project_database.sqlite</span><span class="kw">,</span><span class="at"> </span><span class="fu">table</span><span class="kw">:</span><span class="at"> zones</span><span class="kw">}</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="fu">firms</span><span class="kw">:</span><span class="at"> ../../inputs/firms/firms.parquet</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="fu">households</span><span class="kw">:</span><span class="at"> ../../demand_results/households.parquet</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Optional: enable persons + workers.where to filter gig riders by person attributes.</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co"># persons: ../../demand_results/persons.parquet</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="fu">periods</span><span class="kw">:</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">early</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">3</span><span class="kw">,</span><span class="at"> </span><span class="dv">6</span><span class="kw">]</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">am_peak</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">6</span><span class="kw">,</span><span class="at"> </span><span class="dv">8</span><span class="kw">]</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">am_shoulder</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">8</span><span class="kw">,</span><span class="at"> </span><span class="dv">10</span><span class="kw">]</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">midday</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">10</span><span class="kw">,</span><span class="at"> </span><span class="dv">16</span><span class="kw">]</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pm_shoulder</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">16</span><span class="kw">,</span><span class="at"> </span><span class="dv">17</span><span class="kw">]</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pm_peak</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">17</span><span class="kw">,</span><span class="at"> </span><span class="dv">19</span><span class="kw">]</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">evening</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">19</span><span class="kw">,</span><span class="at"> </span><span class="dv">21</span><span class="kw">]</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">night</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">21</span><span class="kw">,</span><span class="at"> </span><span class="dv">3</span><span class="kw">]</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="fu">classes</span><span class="kw">:</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">moto</span><span class="kw">:</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="co">    # Fleet shares inferred from CET MOTOCICLETA sent movements (373 firms vs 69 owning moto)</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">vehicles</span><span class="kw">:</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">construction</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0098496</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">manufacturing</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0014023</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">repair</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.019368</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">wholesale</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0059193</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">supermarkets</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.00069746</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">other_retail</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0089289</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">road_freight</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0052292</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">storage_other_transport</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.025194</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">food_lodging</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.01005</span></span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">services</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.011063</span></span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">jobs_power</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.5</span><span class="co">            # ASSUMPTION: matches pooled truck/firm-size elasticity; CET tours_moto=0.188</span></span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">tours_a_day</span><span class="kw">:</span><span class="at"> </span><span class="fl">2.0</span><span class="co">           # ASSUMPTION: no open Brazilian survey of moto tours per day</span></span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">max_hours</span><span class="kw">:</span><span class="at"> </span><span class="fl">10.0</span><span class="co">            # ASSUMPTION</span></span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a><span class="co">  # Empty class is valid because parcels_van is a depot-based chain (not firm-owned).</span></span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a><span class="co">  # Add `vehicles` and `jobs_power` here if any `services` or `goods` segment also uses `lcv`.</span></span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">lcv</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a><span class="co"># Optional policy example: period-limited van ban (never ban all day where a depot is located,</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a><span class="co"># or reading settings will raise ValueError). Gig motoboys prioritise these zones first.</span></span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a><span class="fu">bans</span><span class="kw">:</span></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">inner_van_ban</span><span class="kw">:</span></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">zones</span><span class="kw">:</span><span class="at"> in_van_ban</span><span class="co">          # zone table column: 1 inside the restricted area, 0 outside</span></span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">vehicles</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">lcv</span><span class="kw">]</span></span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">periods</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">am_shoulder</span><span class="kw">,</span><span class="at"> midday</span><span class="kw">]</span></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a><span class="fu">segments</span><span class="kw">:</span></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="co">  # 1. Own-account / B2B &amp; B2C motofrete (CET TIPO_VEIC_MOV == 1)</span></span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">motofrete</span><span class="kw">:</span></span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">chain</span><span class="kw">:</span><span class="at"> services</span></span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">class</span><span class="kw">:</span><span class="at"> moto</span></span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">goes_out</span><span class="kw">:</span><span class="co">                  # ASSUMPTION: headroom below 1.0 before calibration scales fleet</span></span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">construction</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">manufacturing</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">repair</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">wholesale</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">supermarkets</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">other_retail</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">road_freight</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">storage_other_transport</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">food_lodging</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">services</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.85</span></span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">start_hours</span><span class="kw">:</span><span class="co">               # Derived from CET time bands (uniform within each band)</span></span>
+<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">5</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0003</span></span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">6</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0003</span></span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">7</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.1032</span></span>
+<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">8</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.1032</span></span>
+<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">9</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.1032</span></span>
+<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">10</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0634</span></span>
+<span id="cb2-74"><a href="#cb2-74" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">11</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0634</span></span>
+<span id="cb2-75"><a href="#cb2-75" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">12</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0634</span></span>
+<span id="cb2-76"><a href="#cb2-76" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">13</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0634</span></span>
+<span id="cb2-77"><a href="#cb2-77" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">14</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.1139</span></span>
+<span id="cb2-78"><a href="#cb2-78" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">15</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.1139</span></span>
+<span id="cb2-79"><a href="#cb2-79" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">16</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0383</span></span>
+<span id="cb2-80"><a href="#cb2-80" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">17</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0383</span></span>
+<span id="cb2-81"><a href="#cb2-81" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">18</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0383</span></span>
+<span id="cb2-82"><a href="#cb2-82" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">19</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0237</span></span>
+<span id="cb2-83"><a href="#cb2-83" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">20</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0237</span></span>
+<span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">21</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0154</span></span>
+<span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">22</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0154</span></span>
+<span id="cb2-86"><a href="#cb2-86" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">23</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.0154</span></span>
+<span id="cb2-87"><a href="#cb2-87" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">customers</span><span class="kw">:</span></span>
+<span id="cb2-88"><a href="#cb2-88" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">firms</span><span class="kw">:</span></span>
+<span id="cb2-89"><a href="#cb2-89" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">construction</span><span class="kw">:</span><span class="at"> </span><span class="fl">1.2671</span></span>
+<span id="cb2-90"><a href="#cb2-90" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">manufacturing</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.27415</span></span>
+<span id="cb2-91"><a href="#cb2-91" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">repair</span><span class="kw">:</span><span class="at"> </span><span class="fl">5.1392</span></span>
+<span id="cb2-92"><a href="#cb2-92" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">wholesale</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.14693</span></span>
+<span id="cb2-93"><a href="#cb2-93" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">other_retail</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.19406</span></span>
+<span id="cb2-94"><a href="#cb2-94" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">road_freight</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.064774</span></span>
+<span id="cb2-95"><a href="#cb2-95" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">storage_other_transport</span><span class="kw">:</span><span class="at"> </span><span class="fl">2.6258</span></span>
+<span id="cb2-96"><a href="#cb2-96" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">food_lodging</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.027982</span></span>
+<span id="cb2-97"><a href="#cb2-97" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">services</span><span class="kw">:</span><span class="at"> </span><span class="fl">1.07</span></span>
+<span id="cb2-98"><a href="#cb2-98" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">households</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">constant</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.044152</span><span class="kw">}</span></span>
+<span id="cb2-99"><a href="#cb2-99" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">jobs_power</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.5</span><span class="co">          # ASSUMPTION: prevents oversized offices attracting too many visits</span></span>
+<span id="cb2-100"><a href="#cb2-100" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">time</span><span class="kw">:</span><span class="at"> </span><span class="fl">-0.0502</span><span class="co">            # Half of CET destination-choice time coefficient (-0.1004)</span></span>
+<span id="cb2-101"><a href="#cb2-101" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">time_to_end</span><span class="kw">:</span><span class="at"> </span><span class="fl">-0.0502</span><span class="co">     # Other half keeps tours anchored near the home base</span></span>
+<span id="cb2-102"><a href="#cb2-102" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">go_on</span><span class="kw">:</span></span>
+<span id="cb2-103"><a href="#cb2-103" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">constant</span><span class="kw">:</span><span class="at"> </span><span class="fl">2.161</span><span class="co">          # Calibrated to ~9.68 stops/tour in São Paulo</span></span>
+<span id="cb2-104"><a href="#cb2-104" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">hours</span><span class="kw">:</span><span class="at"> </span><span class="fl">-0.05</span><span class="co">             # ASSUMPTION: mild fatigue decay over the shift</span></span>
+<span id="cb2-105"><a href="#cb2-105" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">stop_minutes</span><span class="kw">:</span><span class="at"> </span><span class="fl">6.0</span><span class="co">          # ASSUMPTION: not observed in CET OD Cargas</span></span>
+<span id="cb2-106"><a href="#cb2-106" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">max_hours</span><span class="kw">:</span><span class="at"> </span><span class="fl">10.0</span><span class="co">            # ASSUMPTION</span></span>
+<span id="cb2-107"><a href="#cb2-107" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-108"><a href="#cb2-108" aria-hidden="true" tabindex="-1"></a><span class="co">  # 2. Depot-based parcel vans (Correios + private courier carriers)</span></span>
+<span id="cb2-109"><a href="#cb2-109" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">parcels_van</span><span class="kw">:</span></span>
+<span id="cb2-110"><a href="#cb2-110" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">chain</span><span class="kw">:</span><span class="at"> parcels</span></span>
+<span id="cb2-111"><a href="#cb2-111" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">class</span><span class="kw">:</span><span class="at"> lcv</span></span>
+<span id="cb2-112"><a href="#cb2-112" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">parcels</span><span class="kw">:</span></span>
+<span id="cb2-113"><a href="#cb2-113" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">households</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">constant</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.07</span><span class="kw">}</span><span class="co">   # ASSUMPTION: ~9-10 parcels/person/year on weekdays</span></span>
+<span id="cb2-114"><a href="#cb2-114" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">firms</span><span class="kw">:</span><span class="co">                         # ASSUMPTION: scaled to ~140,000 firm parcel stops/day in RMSP</span></span>
+<span id="cb2-115"><a href="#cb2-115" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">construction</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.095803</span></span>
+<span id="cb2-116"><a href="#cb2-116" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">manufacturing</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.1437</span></span>
+<span id="cb2-117"><a href="#cb2-117" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">repair</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.11975</span></span>
+<span id="cb2-118"><a href="#cb2-118" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">utilities_waste</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.095803</span></span>
+<span id="cb2-119"><a href="#cb2-119" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">wholesale</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.1437</span></span>
+<span id="cb2-120"><a href="#cb2-120" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">supermarkets</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.11975</span></span>
+<span id="cb2-121"><a href="#cb2-121" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">other_retail</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.1437</span></span>
+<span id="cb2-122"><a href="#cb2-122" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">road_freight</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.095803</span></span>
+<span id="cb2-123"><a href="#cb2-123" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">storage_other_transport</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.11975</span></span>
+<span id="cb2-124"><a href="#cb2-124" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">food_lodging</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.047902</span></span>
+<span id="cb2-125"><a href="#cb2-125" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">services</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.19161</span></span>
+<span id="cb2-126"><a href="#cb2-126" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">jobs_power</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.5</span><span class="co">          # ASSUMPTION</span></span>
+<span id="cb2-127"><a href="#cb2-127" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">carriers</span><span class="kw">:</span></span>
+<span id="cb2-128"><a href="#cb2-128" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">depot_correios</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.45</span><span class="co">     # ASSUMPTION: postal carrier (vans only)</span></span>
+<span id="cb2-129"><a href="#cb2-129" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">depot_courier</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.55</span><span class="co">      # ASSUMPTION: private courier depots (shared with gig_moto)</span></span>
+<span id="cb2-130"><a href="#cb2-130" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">start_hours</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">6</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.25</span><span class="kw">,</span><span class="at"> </span><span class="fu">7</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.5</span><span class="kw">,</span><span class="at"> </span><span class="fu">8</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.25</span><span class="kw">}</span><span class="co">  # ASSUMPTION</span></span>
+<span id="cb2-131"><a href="#cb2-131" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">max_stops</span><span class="kw">:</span><span class="at"> </span><span class="dv">90</span><span class="co">              # ASSUMPTION</span></span>
+<span id="cb2-132"><a href="#cb2-132" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">max_hours</span><span class="kw">:</span><span class="at"> </span><span class="fl">8.0</span><span class="co">             # ASSUMPTION</span></span>
+<span id="cb2-133"><a href="#cb2-133" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">stop_minutes</span><span class="kw">:</span><span class="at"> </span><span class="fl">3.0</span><span class="co">          # ASSUMPTION</span></span>
+<span id="cb2-134"><a href="#cb2-134" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-135"><a href="#cb2-135" aria-hidden="true" tabindex="-1"></a><span class="co">  # 3. Crowd-shipped / gig motoboys sharing courier depots with parcels_van</span></span>
+<span id="cb2-136"><a href="#cb2-136" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">gig_moto</span><span class="kw">:</span></span>
+<span id="cb2-137"><a href="#cb2-137" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">chain</span><span class="kw">:</span><span class="at"> gig</span></span>
+<span id="cb2-138"><a href="#cb2-138" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">class</span><span class="kw">:</span><span class="at"> moto</span></span>
+<span id="cb2-139"><a href="#cb2-139" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">works_for</span><span class="kw">:</span><span class="at"> parcels_van</span></span>
+<span id="cb2-140"><a href="#cb2-140" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">carriers</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">depot_courier</span><span class="kw">]</span><span class="co">  # Excludes depot_correios</span></span>
+<span id="cb2-141"><a href="#cb2-141" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">workers</span><span class="kw">:</span></span>
+<span id="cb2-142"><a href="#cb2-142" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">number</span><span class="kw">:</span><span class="at"> </span><span class="dv">6000</span><span class="co">             # ASSUMPTION: active motoboys/day across RMSP courier depots</span></span>
+<span id="cb2-143"><a href="#cb2-143" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">time</span><span class="kw">:</span><span class="at"> </span><span class="fl">-0.08</span><span class="co">              # ASSUMPTION: home-to-depot impedance (no open Brazilian survey)</span></span>
+<span id="cb2-144"><a href="#cb2-144" aria-hidden="true" tabindex="-1"></a><span class="co">      # where: {age: {min: 18, max: 64}}   # Add when `persons` provides matching columns</span></span>
+<span id="cb2-145"><a href="#cb2-145" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">start_hours</span><span class="kw">:</span><span class="co">               # ASSUMPTION: bimodal morning and early-afternoon waves</span></span>
+<span id="cb2-146"><a href="#cb2-146" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">8</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.16</span></span>
+<span id="cb2-147"><a href="#cb2-147" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">9</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.18</span></span>
+<span id="cb2-148"><a href="#cb2-148" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">10</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.14</span></span>
+<span id="cb2-149"><a href="#cb2-149" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">11</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.07</span></span>
+<span id="cb2-150"><a href="#cb2-150" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">13</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.14</span></span>
+<span id="cb2-151"><a href="#cb2-151" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">14</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.15</span></span>
+<span id="cb2-152"><a href="#cb2-152" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">15</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.1</span></span>
+<span id="cb2-153"><a href="#cb2-153" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">16</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.06</span></span>
+<span id="cb2-154"><a href="#cb2-154" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">max_stops</span><span class="kw">:</span><span class="at"> </span><span class="dv">20</span><span class="co">              # ASSUMPTION</span></span>
+<span id="cb2-155"><a href="#cb2-155" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">max_hours</span><span class="kw">:</span><span class="at"> </span><span class="fl">5.0</span><span class="co">             # ASSUMPTION</span></span>
+<span id="cb2-156"><a href="#cb2-156" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">stop_minutes</span><span class="kw">:</span><span class="at"> </span><span class="fl">4.0</span><span class="co">          # ASSUMPTION</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="callout callout-style-default callout-tip callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Tip</span>Keep parcel <code>lcv</code> and goods <code>lcv</code> aligned
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>If your full model also includes goods deliveries by van (<code>chain: goods</code>, <code>vehicles: [lcv]</code>), populate <code>classes.lcv</code> with <code>vehicles</code>, <code>jobs_power</code>, <code>tours_a_day</code>, <code>max_hours</code> and <code>max_growth</code>. Leaving <code>lcv: {}</code> works only when no <code>services</code> or <code>goods</code> segment uses it.</p>
+</div>
+</div>
+</section>
+<section id="assignment" class="level2">
+<h2 class="anchored" data-anchor-id="assignment">Network, skims, bans and assignment integration</h2>
+<section id="per-class-skims" class="level3">
+<h3 class="anchored" data-anchor-id="per-class-skims">Per-class skims</h3>
+<p>Assign unrestricted car skims (or a dedicated lane-filtering network) to <code>moto</code>, and truck-restricted, tolled skims to truck classes via the <code>classes</code> argument of <a href="../files/skims.html"><code>Skims</code></a>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>model.skims.set_free_flow(car_free_flow, classes<span class="op">=</span>[<span class="st">"moto"</span>, <span class="st">"lcv"</span>])</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>model.skims.set_free_flow(truck_free_flow, classes<span class="op">=</span>[<span class="st">"truck_small"</span>, <span class="st">"truck_medium"</span>, <span class="st">"truck_large"</span>])</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> period <span class="kw">in</span> model.periods:</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    model.skims.set_road(period.name, car_skims[period.name], classes<span class="op">=</span>[<span class="st">"moto"</span>, <span class="st">"lcv"</span>])</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    model.skims.set_road(period.name, truck_skims[period.name], classes<span class="op">=</span>[<span class="st">"truck_small"</span>, <span class="st">"truck_medium"</span>, <span class="st">"truck_large"</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Passing <code>classes=["moto"]</code> on its own lets you test faster congested speeds (lane-filtering) for motorcycles while leaving van and car times untouched. <code>skims.set_free_flow</code> is required because <code>parcels</code>, <code>gig</code> and <code>goods</code> use free-flow times to assign depots, gig workers and suppliers.</p>
+</section>
+<section id="pce-handling-outside-simplefreight" class="level3">
+<h3 class="anchored" data-anchor-id="pce-handling-outside-simplefreight">PCE handling outside simplefreight</h3>
+<p><code>model.trip_matrices(period)</code> returns <strong>raw vehicles</strong>. Apply PCE conversion outside simplefreight, in your AequilibraE assignment wrapper:</p>
+<ol type="1">
+<li><p>Write raw <code>moto</code> trips alongside <code>lcv</code> and trucks into <code>commercial_{period}.omx</code> so reporting, validation and emissions remain in vehicle units.</p></li>
+<li><p>When building <code>background_{period}.omx</code>, fold internal commercial motorcycles into the <code>light</code> core using your assignment PCE factor (<code>pce.moto = 0.33</code> in São Paulo):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Raw vehicles from simplefreight stay intact in commercial_{period}.omx</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>light_pce <span class="op">=</span> (</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    external[<span class="st">"light"</span>]</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="op">+</span> pce[<span class="st">"lcv"</span>] <span class="op">*</span> (external[<span class="st">"lcv"</span>] <span class="op">+</span> internal[<span class="st">"lcv"</span>])</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">+</span> pce[<span class="st">"moto"</span>] <span class="op">*</span> internal[<span class="st">"moto"</span>]   <span class="co"># 0.33 in São Paulo</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">+</span> other_light_pce                  <span class="co"># taxi, passenger motorcycle, airport (already in PCE)</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div></li>
+<li><p>Where reliable classified motorcycle counts exist and motorcycles need their own tolls, speed curves or lane-filtering factor, add <code>moto</code> as a separate core in <code>background_{period}.omx</code>.</p></li>
+</ol>
+</section>
+<section id="double-counting-guardrail" class="level3">
+<h3 class="anchored" data-anchor-id="double-counting-guardrail">Double-counting guardrail</h3>
+<div class="callout callout-style-default callout-warning callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>Exclude commuting motorcycles and moto-taxis
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Commercial <code>moto</code> in simplefreight covers <strong>goods, parcels and motofrete deliveries only</strong>. Household commuting motorcycles and moto-taxis belong in the passenger model, such as São Paulo’s Metrô OD 2023 resident motorcycle component (<code>light_components.motorcycle</code>, already in PCE). Published labour statistics also bundle delivery riders with moto-taxis: IBGE’s 2025 experimental platform-work release reports 405,000 motorcycle platform drivers (including moto-taxis) versus 325,000 app delivery workers across all vehicle types. Strip out private commuting and passenger use before calibrating <code>moto</code> vehicle-days or counts against total registered motorcycles (such as Senatran’s municipal fleet).</p>
+</div>
+</div>
+</section>
+</section>
+<section id="calibration" class="level2">
+<h2 class="anchored" data-anchor-id="calibration">Calibration and validation</h2>
+<p>Each chain responds to a different set of <a href="../concepts/calibration.html#targets"><code>calibrate</code></a> targets:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Segment / chain</th>
+<th>Supported targets</th>
+<th>Setting moved</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>motofrete</code> (<code>services</code>)</td>
+<td><code>vehicles</code> (class <code>moto</code>), <code>vehicle_days</code>, <code>stops_per_tour</code>, <code>trip_km</code>, <code>km</code>, <code>km_share</code></td>
+<td><code>classes.moto.vehicles</code>, <code>goes_out</code>, <code>go_on.constant</code>, <code>customers.time</code>, <code>start_hours</code></td>
+<td>São Paulo targets: <code>7,288.3</code> vehicle-days, <code>9.679</code> stops/tour, <code>8.1707</code> km/trip, 64.1% of km in <code>midday</code>.</td>
+</tr>
+<tr class="even">
+<td><code>parcels_moto</code> / <code>parcels_van</code> (<code>parcels</code>)</td>
+<td><code>vehicle_days</code>, <code>stops</code>, <code>km</code>, <code>km_share</code></td>
+<td><code>parcels</code> rates, <code>start_hours</code></td>
+<td><strong><code>trip_km</code> is not supported on <code>parcels</code>:</strong> parcels have no time-decay coefficient, so trip lengths come from depot locations and catchment areas.</td>
+</tr>
+<tr class="odd">
+<td><code>gig_moto</code> (<code>gig</code>)</td>
+<td><code>vehicle_days</code>, <code>stops</code>, <code>km</code>, <code>trip_km</code>, <code>km_share</code></td>
+<td><code>workers.number</code>, <code>workers.time</code>, <code>start_hours</code></td>
+<td>Do not pair <code>vehicle_days</code> with <code>km</code> or <code>stops</code> on the same <code>gig</code> segment; all three move <code>workers.number</code>.</td>
+</tr>
+</tbody>
+</table>
+<section id="validating-against-traffic-counts" class="level3">
+<h3 class="anchored" data-anchor-id="validating-against-traffic-counts">Validating against traffic counts</h3>
+<p>Most cities do not separate commercial delivery motorcycles from private commuting motorcycles on the road, so compare <strong>total</strong> motorcycles (passenger model + commercial <code>moto</code>, in consistent vehicle or PCE units) against classified counts:</p>
+<ul>
+<li><strong>Where counts separate motorcycles</strong> (e.g.&nbsp;São Paulo’s peak-hour urban counts <code>cet_msvp</code> and highway sensors <code>artesp_sat</code>), validate <code>light_components.motorcycle + commercial moto</code> against the <code>motorcycle</code> count column, and apply the same <code>pce.moto</code> factor to observed and modelled <code>light</code> totals.</li>
+<li><strong>Screen automated counts before fitting:</strong> highway sensors can log severe artefacts (a 2026 ARTESP record shows 459,671 motorcycles in one direction and zero the other way). Drop directional outliers before computing RMSE or running <a href="../files/counts.html"><code>fit_to_counts</code></a>.</li>
+<li><strong>Where counts lump motorcycles with cars</strong>, validate tour metrics (<code>stops_per_tour</code>, <code>trip_km</code>, <code>km_share</code>) against a local survey or operator records; undifferentiated <code>light</code> volumes cannot identify motorcycle shares in <a href="../concepts/calibration.html#counts"><code>fit_to_counts</code></a>. Always isolate non-modelled traffic (commuting motorcycles, taxis, buses, externals) in the <code>other</code> column before running <code>fit_to_counts</code>.</li>
+</ul>
+</section>
+</section>
+<section id="limitations" class="level2">
+<h2 class="anchored" data-anchor-id="limitations">Known limitations and engine boundary</h2>
+<ul>
+<li><strong>On-demand deliveries are omitted above.</strong> Meals and immediate door-to-door parcels use <a href="../concepts/on_demand.html"><code>chain: on_demand</code></a>, served by <code>gig</code> workers. Riders in the third pattern can serve both via <code>works_for: [meals, parcels_van]</code>: on-demand orders take priority and depot parcels fill the gaps (<a href="../concepts/gig.html">gig deliveries</a>).</li>
+<li><strong>One tour per worker-day.</strong> Each <code>gig_moto</code> rider makes a single <code>home → depot → stops → home</code> tour, with no return to the depot for a second wave.</li>
+<li><strong>One worker per household.</strong> A household supplies at most one worker across all <code>gig</code> segments combined.</li>
+<li><strong>No depot loading time.</strong> <code>max_hours</code> counts travel and stop service time (<code>stop_minutes</code>), omitting depot queuing and loading.</li>
+<li><strong>Independent from the passenger model.</strong> The residents’ model does not track gig couriers, so one synthetic person can be assigned both a gig shift and a commuting or discretionary tour.</li>
+<li><strong>Unobserved parameters remain assumptions.</strong> No open Brazilian survey reports motorcycle tour counts, depot-to-rider distances, stop service durations or platform parcel splits; test <code># ASSUMPTION</code> parameters across low and high scenarios for policy work.</li>
+</ul>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const toggle = window.document.createElement('button');
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", "false");
+      toggle.classList.add('top-right');
+      toggle.classList.add('quarto-color-scheme-toggle');
+      toggle.setAttribute("aria-label", "Toggle dark mode");
+      toggle.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      toggle.appendChild(i);
+      // Put the toggle in a landmark of its own, so that landmark navigation
+      // can reach it.
+      //
+      // The container is always a fresh direct child of body, and the toggle is
+      // never moved into page furniture that the theme or the author controls.
+      // The toggle is positioned against the page, so any ancestor that
+      // establishes a containing block captures it: a positioned element or a
+      // grid for position: absolute, and transform, filter, will-change or
+      // contain for position: fixed. A direct child of body has none of these
+      // to inherit, and the shift when one appears is silent and visual.
+      //
+      // ARIA says a document should have at most one banner, and axe reports a
+      // duplicate whether or not the banners carry distinct labels. So use a
+      // header when the page has no banner yet, and a named region otherwise.
+      //
+      // A header is a banner wherever it sits, unless it is inside sectioning
+      // content, so this cannot just look at the children of body: a custom
+      // page layout wraps the title block header in a plain div. An explicit
+      // role="banner" always counts.
+      const sectioning = 'article, aside, main, nav, section, [role="article"], [role="complementary"], [role="main"], [role="navigation"], [role="region"]';
+      const hasBanner = Array.from(
+        window.document.querySelectorAll('header:not([role]), [role="banner"]')
+      ).some(function(el) {
+        return el.hasAttribute("role") || el.closest(sectioning) === null;
+      });
+      const container = window.document.createElement(hasBanner ? "div" : "header");
+      if (hasBanner) {
+        container.setAttribute("role", "region");
+        container.setAttribute("aria-label", "Toggle dark mode");
+      }
+      container.classList.add('quarto-color-scheme-toggle-container');
+      container.appendChild(toggle);
+      window.document.body.appendChild(container);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/pedrocamargo\.github\.io\/simplefreight\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+<nav class="page-navigation" aria-label="Page">
+  <div class="nav-page nav-page-previous">
+      <a href="../examples/counts.html" class="pagination-link" aria-label="Fitting the rates to traffic counts">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Fitting the rates to traffic counts</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+  </div>
+</nav>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+ © 2026 Pedro Camargo
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="https://github.com/pedrocamargo/simplefreight/blob/main/LICENSE">
+<p>Licence</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../references.html">
+<p>References</p>
+</a>
+  </li>  
+</ul>
+    </div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+<p>Works well with <a href="https://www.aequilibrae.com">AequilibraE</a> and <a href="https://pedrocamargo.github.io/simpletour/">simpletour</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
