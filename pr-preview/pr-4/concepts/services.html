@@ -618,7 +618,7 @@ U_c = \ln w_c + \beta_{t}\,t_{ij} + \beta_{e}\,t_{je} + \beta_{p}\,p_j + \vareps
 <p><strong>Restrictions</strong> apply at this step. A zone is excluded if the vehicle is <a href="../concepts/policies.html#bans">banned</a> in that period, an electric vehicle would exceed its <a href="../concepts/policies.html#range">range</a>, or no path exists. In electric-only zones, customers carry higher weight for electric vehicles so they <a href="../concepts/policies.html#bans">absorb visits</a> from barred vehicles.</p>
 <p><strong>Visits grow slower than jobs.</strong> A 1,000-person office does not receive 100 times the vans of a 10-person one. Setting <code>jobs_power</code> to 1 overloads large employers and their approach roads while under-serving homes. Start at 0.5, matching deliveries and <a href="../concepts/validation.html#hobart">Hobart’s counts</a>.</p>
 <p>To interpret <code>time</code>, compute the half-life <span class="math inline">\(\ln 2 / |\beta_t|\)</span>: at −0.15, an extra 4.6 minutes halves a customer’s odds relative to an otherwise identical one.</p>
-<div id="20ddc5dd" class="cell" data-execution_count="1">
+<div id="42eb6fa8" class="cell" data-execution_count="1">
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
@@ -636,7 +636,7 @@ P(\text{go on}) = \frac{1}{1 + e^{-(\alpha + \gamma h)}}
 \]</span></p>
 <p>where <span class="math inline">\(\alpha\)</span> is the <code>constant</code> of <code>go_on</code>, <span class="math inline">\(\gamma\)</span> is its <code>hours</code>, and <span class="math inline">\(h\)</span> is hours since departure. Negative <span class="math inline">\(\gamma\)</span> makes longer-working vehicles more likely to finish, and reaching <code>max_hours</code> (if set) ends the tour immediately.</p>
 <p>The final trip back to the day’s end zone may finish after <code>max_hours</code>.</p>
-<div id="a8e6437c" class="cell" data-execution_count="2">
+<div id="14e83230" class="cell" data-execution_count="2">
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
