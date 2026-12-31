@@ -1,17 +1,17 @@
 # %% [raw]
 # ---
 # title: "A truck ban and a daily charge in the centre"
-# description: "Bans and a charge by zone in the settings, who reacts to them, and what that does to km and hours."
+# description: "Zone bans and a daily charge in settings, which vehicles react, and the effect on km and hours."
 # categories: [Full example]
 # order: 2
 # ---
 
 # %% [markdown]
-# Three scenarios for the town's centre: rigid trucks may not stop there from 6:00 to 9:00, they may not at any hour,
-# and light commercial vehicles pay a charge once a day. The [settings](../files/settings.qmd#bans) hold the bans and
-# charges, and [policies and electric fleets](../concepts/policies.qmd) says how vehicles react.
+# Three town-centre scenarios: a 6:00–9:00 rigid-truck ban, an all-day rigid-truck ban, and a daily charge on light
+# commercial vehicles. [Settings](../files/settings.qmd#bans) define the policies;
+# [policies and electric fleets](../concepts/policies.qmd) explains how vehicles respond.
 #
-# The values of the model are made up, so the size of the effects means nothing. Who reacts is what to look at.
+# Model values are made up; the point of the run is to see which vehicles react.
 
 # %%
 import shutil
@@ -42,14 +42,14 @@ centre
 # %% [markdown]
 # ## A truck ban in the morning
 
-# This is what a ban looks like in `settings.yml`:
+# A ban in `settings.yml`:
 
 # %%
 ban = {"centre": {"zones": centre, "vehicles": ["rigid"], "periods": ["am1", "am2", "am3"]}}
 print(yaml.safe_dump({"bans": ban}, sort_keys=False))
 
 # %% [markdown]
-# Between runs, it can be set in Python too:
+# It can also be set in Python between runs:
 
 # %%
 model.settings.bans = ban
@@ -61,8 +61,8 @@ pd.concat({"base": base["totals"][columns], "ban": banned["totals"][columns]}, a
 ).round(1)
 
 # %% [markdown]
-# The same customers get their deliveries, at other hours. The period in which a trip starts is what counts, so none
-# sets out for a stop in the centre from 6:00 to 9:00:
+# The same customers receive deliveries at other hours. Restrictions apply to trip departure periods, so no rigid truck
+# departs for a centre stop between 6:00 and 9:00:
 
 
 # %%
@@ -85,7 +85,7 @@ ax.legend(frameon=False)
 ax.spines[["top", "right"]].set_visible(False)
 
 # %% [markdown]
-# The light vehicles have no ban, and not one of their tours changed:
+# Light vehicles face no ban, so their tours are unchanged:
 
 # %%
 light = [result["tours"].query("assignment_class == 'lcv'").reset_index(drop=True) for result in (base, banned)]
@@ -94,8 +94,8 @@ light[0].drop(columns="tour_id").equals(light[1].drop(columns="tour_id"))
 # %% [markdown]
 # ## A ban for the whole day
 #
-# Now no rigid truck may stop in the centre at any hour. A firm there can't have one either. If the list of firms says
-# that it does, the model stops before it runs and names the firm:
+# With an all-day ban, rigid trucks cannot stop in the centre or be based at firms there. If the firm list assigns a
+# rigid truck to a centre firm, loading raises a `ValueError` naming that firm:
 
 # %%
 listed = firms.copy()
@@ -111,9 +111,8 @@ except ValueError as error:
     print(error)
 
 # %% [markdown]
-# The list of the example says nothing of the trucks of its firms, so the model draws them, and none in the centre. No
-# firm may then deliver there with a rigid truck, and the deliveries of the centre are in `model.undone`. With vans as
-# the second choice of the segment, firms that have vans bring them:
+# Here the firm list omits truck counts, so the model draws fleets with zero rigid trucks in the centre. With only rigid
+# trucks allowed, centre deliveries land in `model.undone`. Adding `lcv` as a fallback lets firms with vans serve them:
 
 # %%
 model.settings.bans = settings["bans"]
@@ -136,9 +135,8 @@ pd.DataFrame(rows).astype(int)
 # %% [markdown]
 # ## A daily charge
 #
-# Light vehicles pay 15 for a day in the centre. The `charge` coefficient of `trades` is −0.1, so for a vehicle that
-# hasn't paid, a customer in the centre has $e^{-1.5}$, 22%, of its odds. `care` has the same. Parcel tours are planned,
-# and pay without reacting.
+# Light vehicles pay 15 per day to enter the centre. With a `charge` coefficient of −0.1 for `trades` and `care`, an
+# unpaid vehicle gives a centre customer $e^{-1.5}$ (22%) of its base odds. Planned parcel tours pay without rerouting.
 
 # %%
 model.settings.charges = {"centre": {"zones": centre, "vehicles": ["lcv"], "price": 15}}
@@ -148,8 +146,8 @@ columns = ["stops_per_tour", "km", "trip_km", "daily_charges"]
 pd.concat({"base": base["totals"][columns], "charge": charged["totals"][columns]}, axis=1).drop("deliveries").round(1).T
 
 # %% [markdown]
-# The firms have the same vans in both runs, so `vehicle_id` names the same one. By what the vans of trades did in the
-# base:
+# Firms keep the same vans across both runs, so `vehicle_id` matches directly. Grouping `trades` vans by their base-run
+# activity:
 
 
 # %%
@@ -179,5 +177,5 @@ result = pd.DataFrame(
 result
 
 # %% [markdown]
-# Only vehicles that stopped in the centre changed their day. Those that start or end there pay anyway, and those that
-# never went there have nothing to avoid.
+# Only vans that visited the centre changed tours. Vans based or ending there pay regardless, and vans outside the
+# centre are unaffected.

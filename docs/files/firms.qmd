@@ -6,24 +6,21 @@ execute:
   echo: false
 ---
 
-A `.csv` or `.parquet` file, named by `firms` in the [settings](settings.qmd), with a row for each firm. A firm is a
-workplace, so a chain has a row for each of its shops ([concept](../concepts/firms.qmd#firms)).
+A `.csv` or `.parquet` file named by `firms` in [settings](settings.qmd), with one row per firm. Each row represents a workplace, so a chain has one row per shop ([concept](../concepts/firms.qmd#firms)).
 
 | Column | Meaning |
 | --- | --- |
-| `firm_id` | a whole number that is not repeated; it keeps the draws of a firm in scenarios |
-| `zone_id` | a zone of the [zones](zones.qmd) |
-| `industry` | a name, as the settings use it |
-| `jobs` | its jobs, 0 or more; a firm of its owner alone has 1 |
-| the name of a class, optional | the vehicles that the firm [is known to have](../concepts/firms.qmd#vehicles); empty where not known |
-| any name, optional | the share of its vehicles that is electric, for the [`electric`](settings.qmd#classes) of a class |
+| `firm_id` | unique integer; keeps a firm's random draws aligned across scenarios |
+| `zone_id` | zone ID from [zones](zones.qmd) |
+| `industry` | industry name matching the settings |
+| `jobs` | job count (≥ 0; a sole trader has 1) |
+| the name of a class, optional | [known fleet count](../concepts/firms.qmd#vehicles) for that class; empty where unknown |
+| any name, optional | electric share of the firm's vehicles, referenced by a class's [`electric`](settings.qmd#classes) |
+| any name, optional | another size measure such as floor area, referenced by [`powers`](settings.qmd#powers) for vehicles, deliveries and customers |
 
-| any name, optional | another measure of its size, such as its floor area, for the [`powers`](settings.qmd#powers) of vehicles, deliveries and customers |
+Columns omitted from the settings are ignored. [`synthesise_firms`](../synthesis/index.qmd) generates the first four, and [`synthesise_variable`](../synthesis/variables.qmd) generates additional measures.
 
-Columns that the settings don't name are left alone. [`synthesise_firms`](../synthesis/index.qmd) makes the first four,
-and [`synthesise_variable`](../synthesis/variables.qmd) any other measure.
-
-Those of the example, made up from the jobs of its zones:
+Example firms, synthesised from zone job totals:
 
 ```{python}
 from _model import FREIGHT

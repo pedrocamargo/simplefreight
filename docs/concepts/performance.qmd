@@ -72,15 +72,14 @@ print(
 )
 ```
 
-The cities are made up: zones over a square of 40 km, straight roads, four periods, five households for each firm, and a
-segment of each [chain](index.qmd#chains). Gig workers bring a fifth of the parcels, and are timed together with the
-vans that bring the rest. There is an order on demand for each ten households, and a gig worker for each four orders.
-Each time is the median of five runs, and has no traffic assignment in it. [How it was measured](#measured) is at the
-end.
+Benchmarks use synthetic cities on a 40 km square with straight-line roads, four periods, five households per firm and
+one segment per [chain](index.qmd#chains). Gig workers deliver a fifth of parcels and are timed alongside the parcel
+vans; there is one on-demand order per ten households and one gig worker per four orders. Reported runtimes are medians
+of five runs, excluding traffic assignment (see [how it was measured](#measured)).
 
 ## By size of the city {#size}
 
-Zones, firms and households grow together here, with 100 firms and 500 households for each zone.
+Zones, firms and households scale together at 100 firms and 500 households per zone.
 
 ```{python}
 #| fig-alt: "Seconds of a day by chain against the zones of the city, one line for each chain."
@@ -132,7 +131,8 @@ table(rows, header)
 
 ## By number of threads {#threads}
 
-`threads` in the [settings](../files/settings.qmd) limits the threads, and 0 takes all. The results are the same.
+`threads` in the [settings](../files/settings.qmd) caps thread count (0 uses all available threads), with identical
+outputs.
 
 ```{python}
 #| fig-alt: "Times faster than one thread against the number of threads, one line for each chain."
@@ -152,30 +152,29 @@ table(rows, header)
 
 ## What takes time
 
-- **Services:** every choice of a customer looks at all the zones, so the time grows with stops × zones.
-- **Goods:** every delivery looks at all the zones with suppliers. The savings of the tours add less.
-- **Parcels:** they choose no zone. The time is that of the tours, and grows with the stops.
-- **Gig workers:** what they add to parcels is mostly a draw for each household or person who may work, to choose those
-  who do. So it grows with the size of the list and with the zones, and hardly with the number of workers.
-- **On demand:** every order looks at the zones that may send it, and at the gig workers near there. The orders are
-  given out one after another, as each depends on those before it, so more threads help less than for services and
-  goods.
-- **A fleet that [grows](goods.qmd#too-few)** plans the day of goods again with each size that it tries: three to
-  five in our tests, for fleets that had to be 1.5 to 7 times as large.
+- **Services:** each customer choice evaluates all zones, so runtime scales with stops × zones.
+- **Goods:** each delivery evaluates all supplier zones; tour-savings construction adds less.
+- **Parcels:** no zone choice occurs; runtime is tour construction and scales with stops.
+- **Gig workers:** the main overhead on parcels is drawing worker participation across every eligible household or
+  person, so runtime scales with list size and zones, barely with worker count.
+- **On demand:** each order evaluates sending zones and nearby gig workers sequentially because assignments depend on
+  prior orders, giving weaker thread scaling than services and goods.
+- **Fleet [growth](goods.qmd#too-few):** replans the goods day for each trial size (three to five iterations in our
+  tests when fleets grew 1.5× to 7×).
 
-What keeps it low:
+What keeps runtime low:
 
-- The zone of a customer or supplier is drawn first, and then the one among those of the zone. So the number of
-  households hardly changes the time of a choice.
-- The factor of time is computed once for each pair of zones, not for each vehicle or delivery.
-- Most zones are ruled out by comparing a random number, before the costly logarithm.
-- Planned tours sort the savings only once, as in @camargo2025, with a radix sort, and try only near neighbours.
+- Customer and supplier choices draw the zone first, then an entity within that zone, so household count barely affects
+  choice time.
+- Time impedance factors are computed once per zone pair and reused across all vehicles and deliveries.
+- Most zones are pruned with a cheap random-number check before evaluating logarithms.
+- Planned tours sort savings once with a radix sort, as in @camargo2025, and evaluate only nearby neighbours.
 
 ## Memory {#memory}
 
-The trip matrices are most of it. They take 8 bytes for each pair of zones, period and class of vehicles, and the tables
-above are for those of all four periods at once. So make them period by period, as the assignment needs them. For the
-city of 4,000 zones and 400,000 firms, with four classes:
+Trip matrices dominate memory at 8 bytes per zone pair, period and vehicle class. The tables above build all four
+periods at once; build matrices one period at a time as assignment needs them. For 4,000 zones, 400,000 firms and four
+classes:
 
 | Highest memory | GB |
 | --- | ---: |
@@ -183,12 +182,12 @@ city of 4,000 zones and 400,000 firms, with four classes:
 | With the matrices of one period at a time | 2.7 |
 | With those of all four periods | 4.3 |
 
-The skims are next: 4 bytes for time and 4 for distance, for each pair of zones and period, and again for free flow. For
-4,000 zones that is 128 MB each, or 0.6 GB here. Classes with skims of their own need as much again, so those that share
-a road network should share its skims ([skims](../files/skims.qmd)).
+Skims are next: 4 bytes for time and 4 bytes for distance per zone pair and period, plus free-flow arrays (128 MB per
+matrix at 4,000 zones, or 0.6 GB total here). Each class with separate skims duplicates this cost, so classes sharing a
+road network should share [skims](../files/skims.qmd).
 
-The lists and the day add little for each firm, as the table [by number of firms](#firms) shows, and only one period's
-factors are held at a time.
+Input lists and daily outputs add little memory per firm (see [by number of firms](#firms)), and only one period's
+impedance factors stay resident at a time.
 
 ## How it was measured {#measured}
 
@@ -202,12 +201,13 @@ print(
 )
 ```
 
-The computer is a virtual machine, on a processor with six fast cores and eight slow ones. The benchmark kept to the 12
-threads of the fast ones, with `taskset -c 0-11`. On all 16 threads, the day of the city above took from 3.0 to 4.2
-seconds from one run to the next, instead of 3.2, as the fast cores then wait for the slow ones.
+The machine is a virtual machine running on six performance cores and eight efficiency cores. Benchmarks were pinned to
+the 12 threads on the performance cores with `taskset -c 0-11`. Running across all 16 threads made the reference city
+vary between 3.0 and 4.2 seconds (compared with a steady 3.2 seconds on 12 threads) because performance cores stall
+waiting on efficiency cores.
 
-[`benchmarks/speed.py`](https://github.com/pedrocamargo/simplefreight/blob/main/benchmarks/speed.py) makes the cities
-and writes the results that this page reads, in about half an hour:
+[`benchmarks/speed.py`](https://github.com/pedrocamargo/simplefreight/blob/main/benchmarks/speed.py) builds the cities
+and writes the results rendered here (about 30 minutes):
 
 ```bash
 python benchmarks/speed.py            # on an idle computer
@@ -215,5 +215,5 @@ python benchmarks/speed.py --smoke    # small cities, to try the script
 python docs/scripts/build.py render   # these pages, with the new results
 ```
 
-Memory is the highest working set from the time that the skims are in. It has the lists, the skims, the vehicles, tours
-and trips of a day, and the trip matrices.
+Peak memory is the highest working set after skims load, covering input lists, skims, daily vehicles, tours, trips and
+trip matrices.

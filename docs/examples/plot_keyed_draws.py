@@ -1,14 +1,14 @@
 # %% [raw]
 # ---
 # title: "What changes between two runs"
-# description: "The same vehicles in every run: repeated runs, growth, other times, and replications to cut noise."
+# description: "Stable vehicle draws across runs: repeatability, growth, travel-time shifts, and replications."
 # categories: [Step by step]
 # order: 2
 # ---
 
 # %% [markdown]
-# Every random draw belongs to a firm, a vehicle or a household ([keyed draws](../concepts/keyed-draws.qmd)). This
-# example changes one thing at a time and looks at which vehicles notice.
+# Every random draw is keyed to a firm, vehicle or household ([keyed draws](../concepts/keyed-draws.qmd)). Each step
+# below changes one input and checks which vehicles react.
 
 # %%
 import shutil
@@ -46,7 +46,7 @@ by_vehicle("trades").equals(base)
 # %% [markdown]
 # ## Growth
 #
-# If 10% more of the vans go out, those of the base go out as they did, and the new ones come on top:
+# Raising `goes_out` by 10% keeps every base-run van identical and adds the extra vans on top:
 
 # %%
 goes_out = model.settings.segments["trades"]["goes_out"]
@@ -62,7 +62,7 @@ for industry in goes_out:
 # %% [markdown]
 # ## More electric vehicles
 #
-# With twice the share, the electric ones of the base stay electric and about as many others change:
+# Doubling the electric share keeps every previously electric vehicle electric and converts roughly as many more:
 
 # %%
 electric = model.vehicles.electric
@@ -76,7 +76,7 @@ model.settings.classes["lcv"]["electric"] /= 2
 # %% [markdown]
 # ## Other travel times
 #
-# Midday trips take 10% longer. Tours change where a vehicle now prefers another zone, or finishes a stop earlier:
+# With midday trips 10% slower, tours change only where a vehicle picks another zone or ends a stop earlier:
 
 # %%
 time, distance = model.skims.road("lcv", "midday")
@@ -92,8 +92,8 @@ print(f"The km of all of them changed by {delayed.km.sum() / base.km.sum() - 1:+
 # %% [markdown]
 # ## Another seed, and replications
 #
-# Another seed is another day. The spread between seeds is the noise of a result, here the daily km of the rigid trucks,
-# a small group. With ten `replications`, the day is simulated ten times, and each row has a tenth of the weight:
+# Changing `seed` simulates another day; spread across seeds measures simulation noise (shown here for Mount Isa's small
+# rigid-truck fleet). Setting `replications: 10` simulates ten days and weights each row by 0.1:
 
 
 # %%

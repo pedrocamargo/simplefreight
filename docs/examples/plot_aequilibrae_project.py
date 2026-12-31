@@ -1,17 +1,17 @@
 # %% [raw]
 # ---
 # title: "A full run on an AequilibraE project"
-# description: "From the lists of firms and households to a simulated day and the vehicles on each road."
+# description: "From firm and household lists to a simulated day and the vehicles on each road."
 # categories: [Full example]
 # order: 1
 # ---
 
 # %% [markdown]
-# The whole model on its AequilibraE project: the firms and households that it starts from, the vehicles of each firm,
-# their tours, and the assignment of their trips. The project holds the model, with its code in the run module and its
-# files in `freight/` ([setting up a model](../setup.qmd)).
+# A complete run on an AequilibraE project: input firms and households, firm vehicles, simulated tours and link
+# assignment. The project stores the run module and puts model files in `freight/`
+# ([setting up a model](../setup.qmd)).
 #
-# All the values of the example are made up, and it has no other traffic.
+# All model values are made up, and there is no background traffic.
 
 # %%
 import shutil
@@ -30,7 +30,7 @@ root = Path(shutil.copytree("mount_isa", Path(temporary.name) / "mount_isa"))  #
 # %% [markdown]
 # ## What it starts from
 #
-# A [list of firms](../files/firms.qmd), with a row for each workplace of the town:
+# A [list of firms](../files/firms.qmd), one row per workplace:
 
 # %%
 firms = pd.read_csv(root / "freight" / "firms.csv", index_col="firm_id")
@@ -40,7 +40,7 @@ firms.head()
 firms.groupby("industry").jobs.agg(firms="size", jobs="sum", largest="max")
 
 # %% [markdown]
-# And a [list of households](../files/households.qmd), from simpletour's population synthesizer:
+# A [list of households](../files/households.qmd) from simpletour's population synthesiser:
 
 # %%
 households = pd.read_csv(root / "freight" / "households.csv", index_col="household_id")
@@ -49,8 +49,8 @@ households.head()
 # %% [markdown]
 # ## Settings
 #
-# One [settings file](../files/settings.qmd) has the values of every decision: the vehicles that firms have, by class,
-# and what each segment of work does with them.
+# One [settings file](../files/settings.qmd) holds every parameter: each firm's vehicle classes and what each segment
+# does with them.
 
 # %%
 print((root / "freight" / "settings.yml").read_text(encoding="utf-8"))
@@ -58,8 +58,8 @@ print((root / "freight" / "settings.yml").read_text(encoding="utf-8"))
 # %% [markdown]
 # ## Run
 #
-# `project.run` has the functions that `parameters.yml` lists. `freight_model` makes the skims, simulates the day,
-# assigns the trips and returns the model.
+# `project.run` exposes the functions listed in `parameters.yml`. `freight_model` builds skims, simulates the day,
+# assigns trips and returns the model.
 
 # %%
 project = Project.open(root)
@@ -69,8 +69,8 @@ model.totals().round(1)
 # %% [markdown]
 # ## Vehicles, tours and trips
 #
-# A row per vehicle, with the firm that has it. Vans of parcel depots have no firm, but a carrier, and the vehicles of
-# gig workers have the person and household too:
+# One row per vehicle, linked to its firm. Parcel depot vans list a `carrier`, and gig vehicles also record their
+# person and household:
 
 # %%
 vehicles = model.vehicles
@@ -82,13 +82,13 @@ vehicles.groupby(["assignment_class", "carrier"], observed=True, dropna=False)[
 ].sum()
 
 # %% [markdown]
-# A row per tour:
+# One row per tour:
 
 # %%
 model.tours.head().T
 
 # %% [markdown]
-# And a row per trip, with the firm or household that is the customer:
+# One row per trip, with its customer firm or household:
 
 # %%
 model.trips.head(8)
@@ -96,7 +96,7 @@ model.trips.head(8)
 # %% [markdown]
 # ## Who makes the trips
 #
-# As these tours have a firm, any result can be by industry or size of firm. The km of the day by industry:
+# Firm-based tours can be grouped by industry or firm size. Daily km by industry:
 
 # %%
 tours = model.tours[model.tours.firm_id >= 0]
@@ -105,7 +105,7 @@ tours.groupby([tours.firm_id.map(firms.industry), "segment"], observed=True).km.
 # %% [markdown]
 # ## The day
 #
-# Trips by the hour that they start in:
+# Trips by departure hour:
 
 # %%
 colors = {
@@ -128,7 +128,7 @@ ax.spines[["top", "right"]].set_visible(False)
 # %% [markdown]
 # ## Outputs
 #
-# The run wrote the vehicles, tours, trips and [summary](../files/outputs.qmd), and a matrix per period:
+# The run writes vehicles, tours, trips, a [summary](../files/outputs.qmd) and one matrix per period:
 
 # %%
 sorted(path.name for folder in ("demand_results", "matrices") for path in (root / folder).iterdir())
@@ -136,8 +136,8 @@ sorted(path.name for folder in ("demand_results", "matrices") for path in (root 
 # %% [markdown]
 # ## Vehicles on each road
 #
-# The vehicles by link, class and direction are in the project's results database, as `freight_<period>`. E-bikes aren't
-# on this map, as they take no room of the cars.
+# Link flows by class and direction live in the results database as `freight_<period>`. E-bikes are excluded from road
+# assignment and do not appear on this map.
 
 # %%
 flows = [project.results.get_results(f"freight_{period.name}").set_index("link_id") for period in model.periods]

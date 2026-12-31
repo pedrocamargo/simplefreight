@@ -13,12 +13,12 @@ sys.path.insert(0, "files")
 from _model import code, excerpt
 ```
 
-simplefreight takes the lists of firms and households and the skims, and gives trips. The usual place for it is an
-[AequilibraE](https://www.aequilibrae.com) project, which holds the network, the zones, and the code that runs the model.
+simplefreight takes firm and household lists plus skims, and outputs trip matrices. It normally lives inside an
+[AequilibraE](https://www.aequilibrae.com) project holding the network, zones and run code.
 
 ## The project folder
 
-That of the example model of Mount Isa ([download](downloads/mount_isa.7z)):
+Example layout from the Mount Isa model ([download](downloads/mount_isa.7z)):
 
 ```text
 mount_isa/                               the AequilibraE project
@@ -39,19 +39,19 @@ mount_isa/                               the AequilibraE project
 └── README.md                            sources and licences of the data
 ```
 
-[Model files](files/index.qmd) documents the files of `freight/` and `demand_results/`.
+[Model files](files/index.qmd) documents `freight/` and `demand_results/`.
 
 ## The run module {#run-module}
 
-The code around simplefreight is the model's own. AequilibraE imports `run/__init__.py` and calls its functions with the
-open project. The example has two:
+The wrapper code around simplefreight belongs to the project. AequilibraE imports `run/__init__.py` and passes the open
+project to its functions. The example defines two:
 
 | Function | What it does |
 | --- | --- |
-| `freight_model(project, settings_path)` | makes the skims, simulates the day, assigns the trips of every period, those of classes with a `speed` aside, writes the results and returns the [](`~simplefreight.FreightModel`) |
-| `calibrate(project, settings_path, targets_path, output_path)` | calibrates to the targets, writes the calibrated settings and returns the report |
+| `freight_model(project, settings_path)` | computes skims, simulates the day, assigns trips for every period (excluding classes with a fixed `speed`), writes outputs and returns the [](`~simplefreight.FreightModel`) |
+| `calibrate(project, settings_path, targets_path, output_path)` | calibrates to targets, writes calibrated settings and returns the report |
 
-`parameters.yml` lists them with their arguments:
+`parameters.yml` registers them with their arguments:
 
 ```{python}
 #| output: asis
@@ -67,7 +67,7 @@ code("run/simplefreight_aequilibrae.py", "python")
 
 :::
 
-The example has no other traffic, so it has no congestion and no feedback loop. Every period has the free-flow times.
+The example has no background traffic, so every period uses free-flow times with no congestion feedback loop.
 
 ## Running it
 
@@ -80,20 +80,20 @@ with Project.open("mount_isa") as project:
     model = project.run["freight_model"](settings_path="freight/calibrated.yml")
 ```
 
-Or with AequilibraE's command line:
+Or via AequilibraE's CLI:
 
 ```bash
 aeq -p mount_isa run freight_model
 aeq -p mount_isa run freight_model freight/calibrated.yml
 ```
 
-The [full run](examples/aequilibrae_project.ipynb) example shows what it prints and writes.
+The [full run](examples/aequilibrae_project.ipynb) example shows console output and generated files.
 
 ## Beside simpletour {#simpletour}
 
-[simpletour](https://pedrocamargo.github.io/simpletour/) models the residents, and simplefreight the commercial vehicles.
-In one AequilibraE project they share the households, the zones, the periods and the assignment: name simpletour's file
-of households in the freight settings. In each iteration of simpletour's feedback loop:
+[simpletour](https://pedrocamargo.github.io/simpletour/) models residents; simplefreight models commercial vehicles.
+Inside one AequilibraE project they share households, zones, periods and traffic assignment: point the freight settings
+to simpletour's households file. In each feedback iteration:
 
 ```{mermaid}
 flowchart LR
@@ -103,12 +103,12 @@ flowchart LR
   A --> S
 ```
 
-1. Give both models the same skims.
+1. Pass the same congested skims to both models.
 2. Run both.
-3. Assign the cores of `freight.trip_matrices(period)`, those of bikes aside, as classes of their own, beside the cars,
-   with the passenger-car equivalents, tolls and values of time of trucks.
+3. Assign the cores of `freight.trip_matrices(period)` (excluding bikes) as separate classes beside cars, using truck
+   passenger-car equivalents, tolls and values of time.
 
-In the run module, `demand` is the simpletour model:
+In the run module, where `demand` is the simpletour model:
 
 ```python
 freight = FreightModel(folder / "freight/settings.yml")  # with the periods of the residents' settings
@@ -124,26 +124,27 @@ freight.write_outputs(folder / "demand_results", iteration=iteration, summary=Tr
 trucks = freight.trip_matrices(period.name)
 ```
 
-Simulate the whole day at the start of the iteration, not period by period, as a vehicle goes from one period to the next.
+Simulate the full day once at the start of each iteration so vehicles carry across period boundaries.
 
-Vans that residents drive to work are in simpletour's car trips. If the rates of your segments include them, they are
-counted twice.
+Vans driven to work by residents are already included in simpletour's car trips; exclude them from freight segment rates
+to avoid double counting.
 
 ## Your own model {#your-own-model}
 
-1. **The project**: network, zones and centroids in AequilibraE.
-2. **The lists**: [firms](synthesis/index.qmd), from a register or from the totals that you have; the households of the
-   residents' model; and the [parcel depots](synthesis/depots.qmd) ([data](concepts/data.qmd)).
-3. **Settings**: start with one segment for each chain ([settings](files/settings.qmd)), and look at them with
+1. **Project**: network, zones and centroids in AequilibraE.
+2. **Agent lists**: [firms](synthesis/index.qmd) from a register or aggregate totals, households from the resident
+   model, and [parcel depots](synthesis/depots.qmd) ([data](concepts/data.qmd)).
+3. **Settings**: start with one segment per chain ([settings](files/settings.qmd)) and inspect them in
    [Explore](explore/index.qmd).
-4. **The run module**: copy the example's `run/` folder and list its functions in `parameters.yml`, or add the freight
-   model to the loop that you have.
-5. **Calibration**: totals first, then counts ([calibration](concepts/calibration.qmd)).
-6. **Scenarios**: other firms, skims, electric shares, [bans or charges](files/settings.qmd#bans), with the same seed.
+4. **Run module**: copy the example `run/` folder and list its functions in `parameters.yml`, or integrate the freight
+   model into an existing loop.
+5. **Calibration**: match aggregate totals first, then traffic counts ([calibration](concepts/calibration.qmd)).
+6. **Scenarios**: vary firms, skims, electric shares, [bans or charges](files/settings.qmd#bans) while keeping the same
+   seed.
 
 ## Without a project {#without-a-project}
 
-The model needs only its files and skims:
+Standalone runs only require the model files and skims:
 
 ```python
 from aequilibrae.matrix import AequilibraeMatrix

@@ -1,26 +1,24 @@
 ---
 title: "Households"
-description: "The lists of households and of their persons, column by column."
+description: "The household and person tables, column by column."
 jupyter: python3
 execute:
   echo: false
 ---
 
-A `.csv` or `.parquet` file, named by `households` in the [settings](settings.qmd), with a row for each household.
+A `.csv` or `.parquet` file named by `households` in [settings](settings.qmd), with one row per household.
 
 | Column | Meaning |
 | --- | --- |
-| `household_id` | a whole number that is not repeated |
-| `home_zone_id` | a zone of the [zones](zones.qmd) |
-| any others | what the settings name: numeric for `customers`, `receives`, `parcels`, `orders` and `pickups`, such as people or income, and of any kind for [gig workers](../concepts/gig.qmd#workers) |
+| `household_id` | unique integer |
+| `home_zone_id` | zone ID from [zones](zones.qmd) |
+| any others | columns referenced in settings: numeric for `customers`, `receives`, `parcels`, `orders` and `pickups` (e.g. people or income), and any type for [gig workers](../concepts/gig.qmd#workers) |
 
-It is needed by segments with households among their customers, deliveries or parcels, by drivers' homes, and by
-[gig](../concepts/gig.qmd) and [on-demand](../concepts/on_demand.qmd) deliveries.
+Required for segments with households as customers, deliveries or parcels, for drivers' homes, and for [gig](../concepts/gig.qmd) and [on-demand](../concepts/on_demand.qmd) deliveries.
 
-These are the names of [simpletour](https://pedrocamargo.github.io/simpletour/), whose file can be read as it is. If it
-lacks a column that you want, such as the number of people, count it from the persons and add it.
+Column names match [simpletour](https://pedrocamargo.github.io/simpletour/), so its households file works directly. To add a missing attribute such as household size, count it from the persons table.
 
-Those of the example, a synthetic population:
+Example synthetic households:
 
 ```{python}
 from _model import FREIGHT
@@ -32,18 +30,15 @@ households.head()
 
 ## Persons {#persons}
 
-An optional `.csv` or `.parquet` file, named by `persons` in the settings, with a row for each person. It only serves to
-choose [gig workers](../concepts/gig.qmd#workers).
+An optional `.csv` or `.parquet` file named by `persons` in settings, with one row per person. Used solely to select [gig workers](../concepts/gig.qmd#workers).
 
 | Column | Meaning |
 | --- | --- |
-| `person_id` | a whole number that is not repeated |
-| `household_id` | one of the households |
-| any others | the conditions of the workers, such as their occupation, industry, age or driving licence |
+| `person_id` | unique integer |
+| `household_id` | matching ID from households |
+| any others | worker filter attributes, such as occupation, industry, age or driving licence |
 
-Simpletour's file can be read as it is. Without `person_id`, the ids are 100 × `household_id` + `PNUM`, the number of the
-person in the household, as there. Those of the example, where `worker` is 1 for full-time work, 2 for part-time and 0 for
-none:
+Simpletour's persons file works directly. Without `person_id`, IDs default to 100 × `household_id` + `PNUM` (the person number in the household), matching simpletour. In the example, `worker` is 1 for full-time, 2 for part-time and 0 for none:
 
 ```{python}
 pd.read_csv(FREIGHT / "persons.csv").head()

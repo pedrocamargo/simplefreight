@@ -14,18 +14,17 @@ resources:
 
 ::: {#explore-intro}
 
-A model of simplefreight starts from lists of firms and of households. Each [chain](../concepts/index.html)
-then takes decisions one after another: [services](../concepts/services.html), [goods](../concepts/goods.html),
-[parcels](../concepts/parcels.html), [gig deliveries](../concepts/gig.html) and [on-demand
-deliveries](../concepts/on_demand.html). This page draws them for your model:
+A simplefreight model starts from firm and household lists, then steps through each [chain](../concepts/index.html):
+[services](../concepts/services.html), [goods](../concepts/goods.html), [parcels](../concepts/parcels.html),
+[gig deliveries](../concepts/gig.html) and [on-demand deliveries](../concepts/on_demand.html). This tool visualises your
+model in the browser:
 
-- the lists, and how the firms divide by industry and size;
-- the vehicles that the firms have, by class and fuel;
-- the decisions of each chain, in order, and the segments that take them;
-- what the values of a segment do to an example vehicle, and the values that are likely mistakes.
+- agent lists and firm breakdowns by industry and size;
+- firm vehicle fleets by class and fuel;
+- each chain's decisions in order, with the active segments;
+- how a segment's parameters affect an example vehicle, flagging likely configuration mistakes.
 
-Open the folder of your model, or the Mount Isa example, whose values are made up. You can also drop the folder on the
-page.
+Open or drop your model folder onto the page, or load the Mount Isa example (which uses illustrative values).
 
 ```{mermaid}
 flowchart LR
@@ -33,10 +32,10 @@ flowchart LR
   python --> checks["Checks"] --> views["Lists, decisions,<br/>values and examples"]
 ```
 
-For a model in an AequilibraE project, open the project folder. The page needs the folder that holds every file that the
-[settings](../files/settings.html) name, such as the project's database with the zones. A `targets.csv` beside the
-settings is shown with the segments and classes that it calibrates. The page finds the settings by their content, and
-lets you choose if there are several. The files never leave your browser.
+For an AequilibraE project, open the top-level project folder so every file referenced in
+[settings](../files/settings.html) (including the project database containing zones) is accessible. If `targets.csv`
+sits beside the settings, it is displayed alongside the segments and classes it calibrates. Settings files are detected
+automatically by content, with a selector when multiple exist. All files stay in your browser.
 
 :::
 

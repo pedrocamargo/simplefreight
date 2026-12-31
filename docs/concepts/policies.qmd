@@ -3,8 +3,8 @@ title: "Policies and electric fleets"
 description: "Truck bans, delivery windows, zones for electric vehicles only, cordon charges, range and charging, and who reacts how."
 ---
 
-Bans and charges are part of the [settings](../files/settings.qmd#bans). Each names its zones, the types of vehicles, and,
-if it needs to, the fuel and the periods:
+Bans and charges live in the [settings](../files/settings.qmd#bans). Each specifies zones, vehicle classes, and
+optionally fuel and periods:
 
 ```yaml
 bans:
@@ -28,30 +28,30 @@ charges:
 
 | Policy | In the settings |
 | --- | --- |
-| Truck ban | a ban with the classes of the trucks |
+| Truck ban | a ban with the truck classes |
 | Delivery window | a ban in every other period |
-| Zero-emission zone, ban of combustion vehicles | a ban of all classes with `fuel: combustion` |
-| Congestion charge | a charge, with `fuel: combustion` if electric vehicles don't pay |
+| Zero-emission zone, combustion ban | a ban of all classes with `fuel: combustion` |
+| Congestion charge | a charge, with `fuel: combustion` if electric vehicles are exempt |
 
-Where bans overlap, a vehicle must be allowed by each. A scenario is another settings file, or a change of `model.settings.bans`
-between runs.
+Where bans overlap, a vehicle must satisfy every ban. Define a scenario with another settings file or by modifying
+`model.settings.bans` between runs.
 
-Bans are an **input to the choice of customers and suppliers, and to the tours**, together with the [range](#range) of
-electric vehicles. No vehicle first plans a day that it may not make.
+Bans and electric vehicle [range](#range) are **inputs to customer choice, supplier choice and tour planning**. Every
+vehicle plans only a day it is permitted to make.
 
 ## Vehicles at their own firm {#own}
 
-A firm can't have a vehicle where it is banned:
+A firm cannot base a vehicle in a zone where it is banned:
 
 | What the data says | What the model does |
 | --- | --- |
-| The list of firms gives a firm vehicles of a class that is banned in its zone all day | **stops before the run** |
-| Only combustion vehicles are banned there, and a column of the firms gives it an electric share below 1 | **stops before the run** |
-| A parcel depot is in a zone where the vans of its segment are banned all day | **stops before the run** |
-| The list doesn't say what a firm has, so the model draws it | draws nothing that is banned there; where only combustion is banned, all that it draws are electric |
-| The ban holds in some periods only | the vehicle leaves and comes back outside them |
+| Firm list gives a firm a vehicle class banned in its zone all day | **stops before the run** |
+| Only combustion vehicles are banned there, and the firm's electric share is below 1 | **stops before the run** |
+| Parcel depot lies in a zone where its segment's vans are banned all day | **stops before the run** |
+| Firm list omits vehicle ownership, so the model draws it | draws only allowed vehicles; under a combustion ban, all drawn vehicles are electric |
+| Ban applies in some periods only | vehicle leaves and returns outside those periods |
 
-The error names each firm, with its zone, its vehicles and the ban, so that you can correct the list or the ban:
+The error lists each firm, its zone, its vehicles and the ban so you can fix the data or the ban:
 
 ```text
 ValueError: vehicles that are banned in the zone of their firm or depot:
@@ -59,50 +59,50 @@ ValueError: vehicles that are banned in the zone of their firm or depot:
   firm 5177, zone 214: 2 rigid with an electric share of 0.5, ban 'clean_air'
 ```
 
-**A ban of combustion vehicles thus gives all the firms inside electric ones**, if the list doesn't say what they have. They
-can then bring most of what the zone needs. Where many suppliers are inside, that is a strong assumption: they may well
-move their trucks to another place instead. The list of firms can say so.
+**Under a combustion ban, firms inside the zone draw only electric vehicles** when the firm list omits ownership. They
+can then supply most of the zone's demand. Where many suppliers sit inside the zone, that is a strong assumption: they
+might relocate their trucks elsewhere, which you can specify in the firm list.
 
-The error comes when the settings are read, and again at `run()` if you changed them. No vehicle is kept overnight at a [driver's
-home](services.qmd#driver-home) in a zone where it is banned.
+This check runs when settings load, and again at `run()` if you change them. Vehicles are never parked overnight at a
+[driver's home](services.qmd#driver-home) in a zone where they are banned.
 
 ## Who reacts, and how {#bans}
 
 | | Goods | Services and trades | Parcels |
 | --- | --- | --- | --- |
-| **Another vehicle of the firm** | the next class of the segment's list, or an electric one | an electric one | an electric van of the depot |
-| **Outside the hours of the ban** | yes | yes | yes |
-| **Another firm** | yes, one with a vehicle that may go there | yes, the visits go to vans that may enter | no, each depot serves its zones |
+| **Another vehicle of the firm** | next class in the segment's list, or an electric one | electric vehicle | electric van from the depot |
+| **Outside ban hours** | yes | yes | yes |
+| **Another firm** | yes, one with an allowed vehicle | yes, visits shift to allowed vans | no, each depot serves its own zones |
 | **If nobody can** | reported as not done | fewer visits there | reported as not done |
 
-- **Goods deliveries** choose among the [suppliers](goods.qmd#suppliers) that have a vehicle that may go there. A firm with one
-  electric truck and three others counts as a firm of one truck in a zero-emission zone, so it gets fewer deliveries
-  there. The customers and their number stay the same.
-- **Services** choose another customer if they may not go to one. Where only electric vehicles may go, customers count more
-  for these: four times as much if one in four of the vehicles near them is electric. So most of the visits stay, made by
-  other vehicles. If few are electric, they have no time for all, and the zone gets fewer visits. This is a rule, and not
-  estimated on data.
-- **Parcels** have a depot and can't go elsewhere. Those that none of its vans may bring are not delivered.
-- **Gig workers** take first the parcels of zones that are closed to the vans but not to their vehicles, and get only
-  orders between zones where these may go. People [whose vehicle is banned at home](gig.qmd#electric) don't work.
-  Customers of [on-demand deliveries](on_demand.qmd#bans) choose senders outside the zones closed to all that may bring
-  the order.
+- **Goods deliveries** choose among [suppliers](goods.qmd#suppliers) with an allowed vehicle. A firm with one electric
+  truck and three combustion trucks counts as a one-truck firm in a zero-emission zone, so it wins fewer deliveries
+  there. Customers and delivery counts stay the same.
+- **Services** pick another customer when a zone is closed to them. In electric-only zones, customer weights scale up
+  for electric vehicles (fourfold when one in four nearby vehicles is electric), keeping most visits while shifting them
+  to allowed vehicles. When too few electric vehicles exist to cover demand, the zone receives fewer visits. This
+  scaling is a fixed rule with no empirical estimate behind it.
+- **Parcels** stay tied to their depot. Parcels that none of the depot's vans can carry go undelivered.
+- **Gig workers** prioritise parcels in zones where vans are banned and their own vehicles are allowed, and accept only
+  orders between zones their vehicles can enter. People [whose vehicle is banned at home](gig.qmd#electric) stay off
+  duty. Customers of [on-demand deliveries](on_demand.qmd#bans) choose senders in zones reachable by at least one
+  allowed delivery vehicle.
 
-What nobody can do is in [`model.undone`](../files/outputs.qmd#undone), with the customer that waits for it.
+Unfulfilled deliveries appear in [`model.undone`](../files/outputs.qmd#undone) alongside the waiting customer.
 
-**Firms don't buy, rent or replace vehicles because of a ban.** The [electric share, and who has it](firms.qmd#electric), is an input of the
-scenario.
+**Firms do not buy, rent or replace vehicles in response to a ban.** The [electric share and its
+distribution](firms.qmd#electric) are scenario inputs.
 
 ## Bans in some periods {#periods}
 
-No vehicle that is banned makes a stop there on a trip that starts in the period, or leaves its firm or comes back to it if
-that is in the zone. Goods deliveries and parcels first try another start hour, then split the tour. Where a ban covers
-all the `start_hours`, vehicles leave in the nearest hour in which they may.
+During a banned period, a barred vehicle makes no stops on trips starting in that period, and neither departs from nor
+returns to a firm inside the zone. Goods deliveries and parcels first try another start hour, then split the tour. When
+a ban spans every configured `start_hours` entry, vehicles depart in the nearest permitted hour.
 
 ## Zones for electric vehicles only {#fuel}
 
-Whether a vehicle is electric is known before its customers and tours. So each owner, a firm or a depot, plans with what
-its vehicles may do:
+Vehicle fuel type is fixed before customer assignment and routing, so each firm or depot plans around what its fleet can
+serve:
 
 ```{mermaid}
 flowchart LR
@@ -112,54 +112,54 @@ flowchart LR
   T --> E["3. Vehicles: those tours<br/>go to electric ones,<br/>before all others"]
 ```
 
-If these tours are more than the electric vehicles of the owner, the stops inside get tours of their own, so that one
-vehicle can make several. The vans of a depot are as many as its parcels take without restrictions, with their electric
-share.
+If restricted tours outnumber the owner's electric vehicles, stops inside the zone are grouped into separate tours so
+one electric vehicle can run several. A depot's fleet size is the number of vans needed for its parcels without
+restrictions, split by its electric share.
 
 ## Range {#range}
 
-`range` is how far an electric vehicle of a class goes in a day, in km. It limits the day from the start:
+`range` is the daily distance limit (in km) for electric vehicles of a class. It applies throughout planning:
 
-- **Services**: a vehicle goes only to customers from where it can still get to the end of its day.
-- **Goods deliveries**: a firm whose only vehicles that may go there are electric can supply only what is within their
+- **Services**: vehicles visit only customers from which they can still reach their day's end.
+- **Goods deliveries**: a firm with only electric vehicles permitted in a zone supplies only customers within their
   range.
-- **Goods deliveries and parcels**: the tours that only electric vehicles may make are planned within it, and so are all
-  those of an owner without other vehicles. An electric vehicle gets another tour only if it has the range left. Longer
-  tours go to the owner's other vehicles.
-- **Gig workers**: they take only deliveries after which there is range left to get home.
+- **Goods deliveries and parcels**: electric-only tours (and all tours for all-electric owners) are planned within
+  `range`. An electric vehicle takes another tour only if enough range remains; longer tours go to the owner's other
+  vehicles.
+- **Gig workers**: workers accept a delivery only if enough range remains to return home.
 
-A tour that no vehicle has the range for is split in two. A stop that is beyond it even alone is not done.
+Any tour exceeding every vehicle's range is split in two; any stop unreachable even alone is left undone.
 
-One simulated day can't tell which vehicles could be electric. A van that drives 90 km today may drive 200 km on another
-day of the month. For that you need vehicle records of many days.
+A single simulated day cannot identify which vehicles can be electrified: a van driving 90 km today may drive 200 km on
+another day that month. Multi-day vehicle logs are needed for that.
 
 ## Charging {#charging}
 
-[`model.charging()`](`simplefreight.FreightModel.charging`) gives the energy by class, zone and hour. A vehicle takes what
-it used in the day, its km times `kwh_per_km`, where its last tour ends and from then on, at the `charger_kw` of its
-class. That is the demand without any control: chargers that wait for the night would move it.
+[`model.charging()`](`simplefreight.FreightModel.charging`) reports energy demand by class, zone and hour. Each vehicle
+draws its daily energy (distance times `kwh_per_km`) starting when and where its last tour ends, at its class's
+`charger_kw`. This represents unmanaged charging; smart chargers delaying to overnight hours shift the profile.
 
-For vehicles that end the day at the driver's home, the energy is there.
+Vehicles ending the day at a driver's home charge in the home zone.
 
 ## Daily charges {#charges}
 
-The charged zones of a class are **one charging area**. A vehicle pays once, at its first stop there, and further stops
-that day are free. A gravity model, which has no vehicles, can't do this.
+All charged zones for a class form **one charging area**. A vehicle pays once at its first stop inside; subsequent stops
+that day are free. Gravity models lack vehicles and cannot represent this.
 
-- **Services** feel the charge through the `charge` coefficient of [their customers](services.qmd#next-stop), until they
-  have paid it. The segments of a class with charges need this coefficient.
-- **Vehicles that start or end the day inside** pay anyway, so the charge doesn't change where they stop.
-- **Goods deliveries and parcels** pay the charge but don't react to it.
+- **Services** respond via the `charge` coefficient in [customer choice](services.qmd#next-stop) until they have paid.
+  Every segment of a charged class requires this coefficient.
+- **Vehicles starting or ending inside the area** pay regardless, so the charge leaves their stops unchanged.
+- **Goods deliveries and parcels** pay the charge without changing behaviour.
 
-`charges_paid` in the [summary](../files/outputs.qmd#summary) is the revenue.
+`charges_paid` in the [summary](../files/outputs.qmd#summary) reports total revenue.
 
-## Bans are for stops, not for driving through
+## Bans apply to stops and bases
 
-A ban says where a vehicle may stop or be based. Roads that trucks can't use, tolls and the paths that trucks avoid belong
-in the assignment, and reach this model through the [skims](../files/skims.qmd), by class where they differ.
+A ban restricts where a vehicle may stop or be based. Road restrictions, tolls and truck detours belong in traffic
+assignment and reach this model through class-specific [skims](../files/skims.qmd).
 
 ## How far to trust the response
 
-The response to a policy comes from the coefficients `time`, `charge` and `go_on`, from the limits of the tours and, for
-bans, from who has the electric vehicles. [Calibration](calibration.qmd) to totals and counts doesn't make them right.
-They need a survey, or at least several runs with values across a likely range.
+Policy responses depend on `time`, `charge`, `go_on`, tour limits and, for bans, which firms own electric vehicles.
+[Calibration](calibration.qmd) to aggregate totals and counts cannot identify these behavioural parameters; estimate
+them from a survey, or run sensitivity tests across a plausible range.

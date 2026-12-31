@@ -1,17 +1,17 @@
 # %% [raw]
 # ---
 # title: "Parcels by motorcycle, from door to door"
-# description: "Documents, parts and parcels by motorcycle, with travel times of their own, beside rounds from a depot."
+# description: "Door-to-door motorcycle deliveries with dedicated skims, compared with depot-based rounds."
 # categories: [Step by step]
 # order: 3
 # ---
 
 # %% [markdown]
-# In cities such as São Paulo and Rio de Janeiro, motorcycles take documents, parts and parcels from one door to another
-# within the hour. This example adds these orders to the model of Mount Isa, with riders who bring them, gives
-# motorcycles faster trips through queues, and compares these riders with motorcycles that load at a depot.
+# In cities such as São Paulo and Rio de Janeiro, motorcycles carry documents, parts and parcels door to door within an
+# hour. This example adds those orders to Mount Isa, gives motorcycles dedicated congested skims, and compares
+# door-to-door riders against depot-based motorcycle rounds.
 #
-# Every value is made up, for a town far smaller than these cities. Only how the settings work carries over.
+# All values are made up for a much smaller town; only the settings structure transfers.
 
 # %%
 import shutil
@@ -30,9 +30,9 @@ root = Path(shutil.copytree("mount_isa", Path(temporary.name) / "mount_isa"))
 # %% [markdown]
 # ## The segments
 #
-# The orders are a segment of [on-demand deliveries](../concepts/on_demand.qmd), and the riders who bring them one of
-# [gig deliveries](../concepts/gig.qmd). Firms get most of these orders, and offices, shops and workshops send them.
-# Some go between households, such as things sold second-hand. They come through the working day, and may take an hour:
+# Orders use [on-demand deliveries](../concepts/on_demand.qmd) and riders use [gig deliveries](../concepts/gig.qmd).
+# Firms receive most orders, sent by offices, shops and workshops, alongside smaller household-to-household volumes
+# (e.g. second-hand goods) across the workday with a 60-minute cap:
 
 # %%
 segments = """
@@ -72,7 +72,7 @@ model.totals().loc[["parcels", "gig", "riders", "express_riders"], ["vehicle_day
 
 
 # %% [markdown]
-# Who sends and who gets the orders:
+# Senders and recipients by industry:
 
 
 # %%
@@ -88,9 +88,9 @@ pd.DataFrame({"pick-ups": kinds(trips[trips.pickup]), "orders": kinds(trips[~tri
 # %% [markdown]
 # ## Times of their own
 #
-# Motorcycles pass the queues that hold cars up, so give them [their own skims](../files/skims.qmd#classes). The example
-# has no congestion. Say that all trips from 7:00 to 19:00 take 80% longer by car, and 20% longer by motorcycle. First,
-# motorcycles ride at the speed of cars, and then at their own:
+# Motorcycles filter past car queues, so assign them [dedicated skims](../files/skims.qmd#classes). Because the example
+# network has no congestion, we scale 7:00–19:00 travel times by +80% for cars and +20% for motorcycles, comparing
+# car-speed versus lane-filtering skims:
 
 # %%
 free_flow = model.skims.free_flow("motorcycle")
@@ -127,9 +127,8 @@ pd.DataFrame(rows).round(2)
 # %% [markdown]
 # ## The same parcels through a depot
 #
-# Some carriers collect parcels first, and send motorcycles out from a depot with a round of many. That is the chain of
-# [parcels](../concepts/parcels.qmd), with motorcycles as its class. Here the same customers get as many parcels, from
-# the depot of the express carrier:
+# Carriers can also consolidate parcels at a depot and dispatch multi-stop motorcycle rounds using
+# [`chain: parcels`](../concepts/parcels.qmd). Below, the same customers receive the same volume from `depot_express`:
 
 # %%
 rounds = {
@@ -167,6 +166,6 @@ ax.invert_yaxis()
 ax.spines[["top", "right", "left"]].set_visible(False)
 
 # %% [markdown]
-# A round has several times fewer km for each parcel. But these leave out how the parcels got to the depot, and no
-# parcel arrives within the hour. A city can have both, each as a segment with its own orders: see [which chain for
-# which motorcycle](../concepts/on_demand.qmd#motorcycles).
+# Depot rounds use several times fewer km per parcel, excluding inbound trunking to the depot and same-hour delivery.
+# Both services can coexist as separate segments; see
+# [which chain for which motorcycle](../concepts/on_demand.qmd#motorcycles).

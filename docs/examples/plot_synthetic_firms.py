@@ -1,15 +1,15 @@
 # %% [raw]
 # ---
 # title: "Synthetic firms"
-# description: "The firms of a town from its jobs and a table of sizes, their floor area, and a simulated day."
+# description: "Synthesising firms from zone employment and size bands, adding floor area, and running the model."
 # categories: [Lists]
 # order: 1
 # ---
 
 # %% [markdown]
-# [`synthesise_firms`](`simplefreight.synthesis.synthesise_firms`) makes a region's [firms](../synthesis/index.qmd)
-# from the tables that there are. Here they are the jobs of each zone of Mount Isa and, made up, the sizes of firms by
-# industry.
+# [`synthesise_firms`](`simplefreight.synthesis.synthesise_firms`) generates a region's
+# [firms](../synthesis/index.qmd) from available tables: here, Mount Isa's zone employment and made-up firm-size bands
+# by industry.
 
 # %%
 import shutil
@@ -39,7 +39,7 @@ sizes  # firms with 1 to 4 jobs, 5 to 9, and so on
 # %% [markdown]
 # ## From jobs by zone
 #
-# Without their number, there are as many firms as the jobs make at the mean size.
+# Without a firm-count target, total firms follow from zone jobs and the mean band size.
 
 # %%
 firms = synthesise_firms(jobs, sizes=sizes)
@@ -49,7 +49,7 @@ firms.sort_values("jobs", ascending=False).head()
 firms.groupby("industry").jobs.agg(["size", "sum", "mean", "max"]).round(1)
 
 # %% [markdown]
-# Every zone has exactly its jobs:
+# Zone employment totals match exactly:
 
 # %%
 made = firms.pivot_table(index="zone_id", columns="industry", values="jobs", aggfunc="sum", fill_value=0)
@@ -58,8 +58,8 @@ made = firms.pivot_table(index="zone_id", columns="industry", values="jobs", agg
 # %% [markdown]
 # ## With what you know
 #
-# Say that the town's register counts 110 industrial firms, and that the mine and its 2,000 jobs, in the zone with the
-# most industrial jobs, are known. The other firms make up the rest. The numbers are made up too.
+# Suppose a register lists 110 industrial firms, including a known 2,000-job mine in the top industrial zone (made-up
+# figures). Synthetic firms fill the remaining jobs:
 
 # %%
 mine = pd.DataFrame({"zone_id": [jobs.industrial.idxmax()], "industry": "industrial", "jobs": 2000})
@@ -70,9 +70,9 @@ firms.groupby("industry").jobs.agg(["size", "sum", "mean", "max"]).round(1)
 # %% [markdown]
 # ## Their floor area
 #
-# [`synthesise_variable`](`simplefreight.synthesis.synthesise_variable`) gives each firm [another measure of its
-# size](../synthesis/variables.qmd). Here it is the floor area, from the m² for each job of an industry. Say that the
-# zone with most shops has 60,000 m² in all, which is known. All of these are made up.
+# [`synthesise_variable`](`simplefreight.synthesis.synthesise_variable`) attaches
+# [another size variable](../synthesis/variables.qmd): here, floor area from m² per job, constrained to a made-up
+# 60,000 m² total in the top retail zone:
 
 # %%
 per_job = {"retail": 35, "service": 20, "industrial": 90}
@@ -87,9 +87,8 @@ firms.groupby("industry")[["jobs", "floor_area"]].agg(["sum", "median"]).round()
 # %% [markdown]
 # ## In the model
 #
-# The list goes beside the settings, which name it. These firms have three industries and the example's settings five,
-# so the settings here drop the other two. Deliveries grow with the floor area instead of the jobs, and the values of
-# `firms` are for 1 m²:
+# Save the synthetic list beside `settings.yml`, drop the two unused industries, and switch `deliveries` to scale with
+# `floor_area` (`jobs_power: 0`, rates per m²):
 
 # %%
 firms.to_csv(root / "freight" / "firms.csv", index=False)
@@ -122,8 +121,7 @@ model.totals().round(1)
 # %% [markdown]
 # ## Vehicles by size of firm
 #
-# The vehicles of a firm grow with the square root of its jobs here. So the many small firms have more of them than
-# their part of the jobs:
+# Because firm fleets scale with the square root of jobs, small firms own a larger share of vehicles than of jobs:
 
 # %%
 bands = pd.cut(

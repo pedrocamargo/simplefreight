@@ -3,8 +3,7 @@ title: "Skims"
 description: "Times and distances between zones, by period and vehicle class."
 ---
 
-The skims come from Python, not from a file named in the settings. The [`skims`](`simplefreight._skims.Skims`) of the
-model takes AequilibraE matrices with two cores:
+Skims are passed in Python via the model's [`skims`](`simplefreight._skims.Skims`), which accepts AequilibraE matrices with two cores:
 
 | Core | Unit |
 | --- | --- |
@@ -17,33 +16,23 @@ for period in model.periods:
     model.skims.set_road(period.name, congested[period.name])
 ```
 
-- **`set_road`** is needed for every period: the times that vehicles drive.
-- **`set_free_flow`** is needed by [goods deliveries](../concepts/goods.qmd), [parcels](../concepts/parcels.qmd), [gig
-  workers](../concepts/gig.qmd), [drivers' homes](../concepts/services.qmd#driver-home), which don't change with
-  congestion, and classes with a [`speed`](#classes).
+- **`set_road`**: required for every period; supplies driving times and distances.
+- **`set_free_flow`**: required for [goods deliveries](../concepts/goods.qmd), [parcels](../concepts/parcels.qmd), [gig workers](../concepts/gig.qmd), [drivers' homes](../concepts/services.qmd#driver-home) (all independent of congestion), and classes with a [`speed`](#classes).
 
-Rows and columns are matched to the zones by the matrix's index. Other centroids and other cores are ignored. A pair
-with no path has a value that is not finite, and no vehicle goes there. A pair with a path on free flow must have one in
-every period.
+Rows and columns match zones by matrix index; extra centroids and cores are ignored. Unconnected pairs hold non-finite values and receive no trips. Any pair connected in free flow must also be connected in every period.
 
 ## By vehicle class {#classes}
 
-Both setters take `classes`. Use it where trucks have other times or other roads than vans:
+Both setters accept `classes`. Pass it when trucks use different paths or travel times from vans:
 
 ```python
 model.skims.set_road("am1", truck_skims, classes=["rigid"])
 ```
 
-Without it, all classes share the matrix, which also saves memory. Tolls that trucks pay and streets that they avoid
-belong in the costs of the assignment, whose paths then give these times and distances.
+Omitting `classes` shares one matrix across all classes and saves memory. Truck tolls and restricted streets belong in traffic assignment costs, so the resulting paths yield class-specific times and distances.
 
-**Bikes don't queue.** A class with a [`speed`](settings.qmd#classes), in km/h, takes no times: they are its distances
-at that speed, the same at all hours, on free flow too. Only its distances of `set_free_flow` are kept, so the class
-costs one pair of matrices, and its times don't change in a feedback loop. `set_road` for all classes leaves it out, and
-naming it there in `classes` is an error. Any chain may use such a class, such as a carrier with cargo bikes. Without
-`speed`, a class has the times that it is given, which is better if you have a network for bikes.
+**Bikes don't queue.** A class with a [`speed`](settings.qmd#classes) (km/h) computes constant travel times from `set_free_flow` distances at all hours, including free flow. Only its free-flow distances are stored (one matrix pair), and its times stay fixed across feedback loops. Whole-fleet `set_road` calls skip it, and naming it in `set_road(..., classes=...)` raises an error. Any chain may use a fixed-speed class, such as cargo bikes. If you have a dedicated bike network, omit `speed` so the class uses its supplied times.
 
 ## Within a zone {#intrazonal}
 
-The values within a zone are not read. They are `intrazonal_ratio` of the [settings](settings.qmd) times the smallest
-value from the zone to another one.
+Diagonal entries are ignored and computed as `intrazonal_ratio` from [settings](settings.qmd) multiplied by the smallest value from that zone to any other zone.

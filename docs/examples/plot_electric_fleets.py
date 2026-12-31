@@ -1,18 +1,18 @@
 # %% [raw]
 # ---
 # title: "Electric fleets and a ban in the centre"
-# description: "A centre for electric vehicles only: who serves it, by their share of all, and when they charge."
+# description: "An electric-only centre: who serves it across electrification shares, and when vehicles charge."
 # categories: [Full example]
 # order: 3
 # ---
 
 # %% [markdown]
-# From now on, only electric vehicles may stop in the town's centre. The model knows that before it chooses a customer
-# or a supplier, so each firm and depot works with the vehicles that may go there
+# Only electric vehicles may stop in the town centre. The model applies this rule before choosing customers or
+# suppliers, so firms and depots dispatch only eligible vehicles
 # ([policies and electric fleets](../concepts/policies.qmd#fuel)).
 #
-# The values of the model are made up, so the size of the effects means nothing for Mount Isa. A small town also has few
-# vehicles, so each day is simulated 20 times.
+# Values are made up, so effect sizes are illustrative. Each day runs with 20 replications to smooth noise from Mount
+# Isa's small fleet.
 
 # %%
 import shutil
@@ -35,8 +35,7 @@ with Project.open(root) as project:
     model = project.run["freight_model"]()
 
 # %% [markdown]
-# The centre is the three zones with most retail jobs. The ban is for combustion vans and trucks, all day.
-# In `settings.yml` it is:
+# The centre comprises the three zones with the most retail jobs, banning combustion vans and trucks all day:
 
 # %%
 firms = pd.read_csv(freight / "firms.csv")
@@ -47,7 +46,7 @@ print(yaml.safe_dump({"bans": bans}, sort_keys=False))
 # %% [markdown]
 # ## The ban, with the vehicles of today
 #
-# A tenth of the vans and a twentieth of the trucks are electric. The stops in the centre before the ban and with it:
+# Initially 10% of vans and 5% of trucks are electric. Centre stops before and after the ban:
 
 
 # %%
@@ -64,14 +63,14 @@ model.run()
 pd.DataFrame({"before": before, "made": inside(model.trips), "undone": inside(model.undone)}).round(1)
 
 # %% [markdown]
-# Trades that may not go in find customers elsewhere, and leave some of the visits in the centre to electric vans.
-# Deliveries find a supplier with an electric truck. Parcels come from their depots, both in the centre. What nobody can
-# bring would be in `model.undone`.
+# Banned `trades` vans shift to outside customers, leaving centre visits to electric vans. `deliveries` switch to
+# suppliers with electric trucks, and `parcels` continue from the two centre depots. Unserved demand goes to
+# `model.undone`.
 #
 # ## Who serves the centre
 #
-# A firm in the centre can't keep a combustion vehicle there, so the model gives these firms [electric
-# ones](../concepts/policies.qmd#own). With few electric vehicles elsewhere, they make most of the stops:
+# Firms based in the centre cannot hold combustion vehicles, so the model assigns them
+# [electric fleets](../concepts/policies.qmd#own). When outside electrification is low, centre firms make most stops:
 
 
 # %%
@@ -102,13 +101,13 @@ ax.legend(frameon=False, title="", loc="upper left", bbox_to_anchor=(1, 1))
 ax.spines[["top", "right"]].set_visible(False)
 
 # %% [markdown]
-# So a ban does more than its zones suggest if many suppliers are there. If you think that they would keep their
-# combustion vehicles at another place instead, put these firms in the list at that place.
+# A zone ban therefore electrifies all suppliers based inside it. If those firms would relocate combustion fleets to an
+# outside depot, place them at that zone in the firm list.
 #
 # ## When they charge
 #
-# With half of the vehicles electric, and all e-bikes, the energy by the hour, if each vehicle plugs in when its day
-# ends:
+# Hourly charging load at 50% fleet electrification (plus all e-bikes), assuming vehicles plug in at the end of their
+# day:
 
 # %%
 for name, section in model.settings.classes.items():
@@ -127,7 +126,7 @@ ax.legend(frameon=False, title="")
 ax.spines[["top", "right"]].set_visible(False)
 
 # %% [markdown]
-# And the zones where it is needed most. Vans that end the day at the driver's home charge there:
+# Top zones by charging demand. Vans finishing at the driver's home charge there:
 
 # %%
 model.charging().groupby(["zone_id", "assignment_class"], observed=True).kwh.sum().unstack(fill_value=0).nlargest(

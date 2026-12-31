@@ -1,16 +1,15 @@
 # %% [raw]
 # ---
 # title: "Meals on demand"
-# description: "A meal from order to door, a rider on an e-bike, e-bikes beside motorcycles, and how many riders."
+# description: "On-demand meal delivery: order generation, an e-bike rider's day, vehicle mix, and fleet sizing."
 # categories: [Step by step]
 # order: 2
 # ---
 
 # %% [markdown]
-# A meal goes directly from a restaurant to a home, with a gig worker who waits for orders. This example follows the
-# orders of the segment `meals` of the example model, [on-demand deliveries](../concepts/on_demand.qmd), and the
-# [gig workers](../concepts/gig.qmd) of its segment `riders`, on motorcycles and e-bikes, who bring them. Its values are
-# made up. Then it tries other numbers of riders.
+# Meals travel directly from restaurant to door via waiting gig workers. This example follows the `meals` segment
+# ([on-demand deliveries](../concepts/on_demand.qmd)) and the `riders` segment ([gig workers](../concepts/gig.qmd) on
+# motorcycles and e-bikes), then tests rider fleet sizes. All values are made up.
 
 # %%
 import shutil
@@ -36,8 +35,7 @@ print(yaml.safe_dump({"meals": meals, "riders": riders}, sort_keys=False))
 # %% [markdown]
 # ## Who gets a meal, and who sends it
 #
-# The trips for a meal have a customer each: for those with `pickup`, who sends the order, and for the others, who gets
-# it:
+# Each meal generates two trips: `pickup` records the sender, and the drop-off records the recipient:
 
 # %%
 trips = model.trips[model.trips.demand == "meals"]
@@ -46,7 +44,7 @@ print(f"{len(brought)} meals brought; {(model.undone.segment == 'meals').sum()} 
 brought.customer.value_counts()
 
 # %% [markdown]
-# The households with more persons order more:
+# Larger households place more orders:
 
 # %%
 homes = brought[brought.customer == "household"].groupby("customer_id").size()
@@ -59,8 +57,8 @@ by_size
 # %% [markdown]
 # ## The riders
 #
-# Each is a person of the list, with a motorcycle or an e-bike. They start where there is most to bring, and more of
-# them live near there:
+# Riders are drawn from the person list with a motorcycle or e-bike, starting near peak demand and favouring workers who
+# live nearby:
 
 # %%
 theirs = model.tours[model.tours.segment == "riders"]
@@ -71,9 +69,8 @@ who.head().round(1)
 # %% [markdown]
 # ## The day of a rider on an e-bike
 #
-# Orders come first, and parcels of a depot, if the rider has some, fill the time in between. `waited` has the minutes
-# from when an order was asked for to the door. Trips without a `demand` go to where the rider starts, to a depot, or
-# home. This rider, with the median number of stops of those on e-bikes, brings parcels in a quiet spell between meals:
+# On-demand orders take priority, and depot parcels fill quiet spells. `waited` gives minutes from order to door; trips
+# with no `demand` are positioning legs to the start zone, depot or home. Below is the median-stop e-bike rider:
 
 # %%
 on_bikes = theirs[theirs.assignment_class == "ebike"].sort_values("stops")
@@ -96,7 +93,7 @@ ax.scatter(*xy[position[0, 0]], s=80, color="#16191d", marker="s", zorder=3)
 # %% [markdown]
 # ## Orders and riders by the hour
 #
-# The settings have more orders in the evening, and more riders who start then:
+# Settings concentrate both meal orders and rider shift starts in the evening:
 
 # %%
 hours = np.arange(24)
@@ -112,10 +109,9 @@ ax.spines[["top", "right"]].set_visible(False)
 # %% [markdown]
 # ## E-bikes and motorcycles
 #
-# All riders are one pool: each order goes to the one who can be at the pick-up first. An e-bike takes the times of its
-# `speed`, the same at all hours, and a motorcycle those of the skims. To compare them, give all riders one vehicle,
-# then the other. The share of 0 keeps motorcycles first in the list, whose times customers use to choose senders, so
-# the orders are the same in all runs:
+# All riders share one dispatch pool; each order goes to whoever reaches pick-up first. E-bikes use a fixed `speed`
+# across all hours, while motorcycles use period skims. Keeping `motorcycle` first with a `0` share preserves the
+# sender-choice times so orders stay identical across runs:
 
 # %%
 as_set = riders["class"]
@@ -141,14 +137,14 @@ for name, shares in {**one_vehicle, "as set": as_set}.items():
 pd.DataFrame(rows).round(1)
 
 # %% [markdown]
-# On e-bikes alone, meals take longer to arrive, and the riders are out longer and bring fewer parcels. With one vehicle
-# for all, some of the riders are other people, and then a few meals find nobody.
+# With e-bikes only, waits and shift lengths increase and riders deliver fewer parcels. Switching vehicle shares also
+# changes which people are drawn as riders, leaving a few meals unserved.
 
 # %% [markdown]
 # ## How many riders?
 #
-# Their `number` is an input, and the shares of the two vehicles stay. With few, orders wait or find nobody. With many,
-# meals arrive sooner, each rider brings fewer of them, and parcels fill more of the time that is left:
+# Varying `workers.number` (with fixed vehicle shares) shows the trade-off: too few riders leaves orders waiting or
+# unserved, while more riders cuts wait times and shifts spare capacity to parcels:
 
 # %%
 rows, waits = {}, {}
@@ -181,9 +177,9 @@ ax.spines[["top", "right"]].set_visible(False)
 # %% [markdown]
 # ## As many as it takes
 #
-# Say that the orders are known, and the riders aren't. With a `max_growth` in one of their classes, more people work
-# until every order has a worker. The log says how many, and `added` marks them. They are added in steps that grow, so
-# there can be more than needed: in the table above, 40 riders were enough.
+# When order volume is known and rider count is unknown, setting `max_growth` on a rider class adds workers in
+# increasing steps until all orders are served. The log reports the count and `added` flags the extra riders. Because
+# steps grow, the total can overshoot the minimum (40 riders sufficed above):
 
 # %%
 riders["workers"]["number"] = 15

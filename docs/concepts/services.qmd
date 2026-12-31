@@ -1,15 +1,15 @@
 ---
 title: "Services and trades"
-description: "Firms whose vehicles go from customer to customer: which go out, the next customer, and when the day ends."
+description: "Vehicles visiting customer after customer: which go out, next-customer choice and end of day."
 aliases: [sequential-tours.html]
 jupyter: python3
 execute:
   echo: false
 ---
 
-A builder or a carer doesn't know the whole day when it starts. The vehicle chooses the next customer from where it is,
-serves it, and decides whether to go on, as in the model of @hunt2007. In simplefreight the vehicle belongs to a firm of
-the list, and each customer is a firm or household of the lists.
+A builder or carer does not plan the full day in advance. Each vehicle picks the next customer from its current
+location, serves it, and decides whether to continue, following @hunt2007. Every vehicle belongs to a listed firm, and
+every customer is a listed firm or household.
 
 ```{mermaid}
 flowchart LR
@@ -20,33 +20,33 @@ flowchart LR
   E -->|no| T["Tour"]
 ```
 
-Steps 1 and 2 are the same in all segments of a class: [the vehicles of a firm](firms.qmd#vehicles).
+Steps 1 and 2 apply across all segments of a class ([the vehicles of a firm](firms.qmd#vehicles)).
 
 ## Which vehicles go out {#goes-out}
 
-`goes_out` is the share of a firm's vehicles that work in this segment today, by industry. Each zone and industry gets its
-share as closely as whole vehicles allow.
+`goes_out` is the share of each industry's vehicles active in this segment today, matched in each zone and industry as
+closely as whole vehicles allow.
 
-Segments of the same class share the vehicles. If trades take 70% of the vans of builders and sales 10%, the other 20%
-stay, or make [deliveries](goods.qmd). The shares of an industry can't add up to more than 1.
+Segments using the same class draw from the same fleet. If trades take 70% of builders' vans and sales take 10%, the
+remaining 20% stay parked or make [deliveries](goods.qmd). An industry's shares across segments cannot exceed 1.
 
 ## When, and from where {#driver-home}
 
-Each vehicle draws a start hour from `start_hours`, and a minute in it.
+Each vehicle draws a start hour from `start_hours` and a minute within that hour.
 
-It starts and ends at its firm. But many vans spend the night at the driver's home, and `driver_home` gives them one:
+By default a vehicle starts and ends at its firm. Because many vans park overnight at the driver's home, `driver_home`
+allows home-based tours:
 
-- `start` and `end` are the shares of vehicles that start and end the day there;
-- the home is a choice among all zones where the vehicle may be, by their number of households and the free-flow `time`
-  from the firm.
+- `start` and `end` set the shares starting and ending at home;
+- the home zone is chosen from all permitted zones by household count and free-flow `time` from the firm.
 
-One draw decides both ends. With equal shares, a vehicle that starts at home ends there. With `start` above `end`, some
-start at home and end at the firm.
+A single draw governs both ends: equal shares mean every vehicle starting at home returns there, while `start` above
+`end` lets some start at home and finish at the firm.
 
 ## The next customer {#next-stop}
 
-Every firm and household of the city is an alternative. The utility of customer $c$ in zone $j$, for a vehicle in zone $i$
-that ends its day in zone $e$, is
+Every firm and household in the city is an alternative. The utility of customer $c$ in zone $j$, for a vehicle in zone
+$i$ ending its day in zone $e$, is
 
 $$
 U_c = \ln w_c + \beta_{t}\,t_{ij} + \beta_{e}\,t_{je} + \beta_{p}\,p_j + \varepsilon_c
@@ -54,28 +54,27 @@ $$
 
 | Term | Setting, in `customers` | Meaning |
 | --- | --- | --- |
-| $w_c$ | `firms`, `jobs_power`, `powers` | for a firm: the weight of its industry times its jobs, or another measure of its [size](firms.qmd#size), to the power |
-| | `households` | for a household: the sum of its columns times their weights; `constant` is the same for all |
-| $\beta_t$, $t_{ij}$ | `time` | the minutes from here to the customer; below 0 |
-| $\beta_e$, $t_{je}$ | `time_to_end` | the minutes from the customer to where the day ends, which keeps the tour near its end; below 0 or left out |
-| $\beta_p$, $p_j$ | `charge` | the daily charge of the zone, for a vehicle that [hasn't paid it](policies.qmd#charges); below 0 |
-| $\varepsilon_c$ | | a [random term](keyed-draws.qmd) of the vehicle for this stop |
+| $w_c$ | `firms`, `jobs_power`, `powers` | for a firm: industry weight times jobs (or another [size](firms.qmd#size) measure) to its power |
+| | `households` | for a household: weighted sum of its columns (`constant` applies to all) |
+| $\beta_t$, $t_{ij}$ | `time` | minutes from the current zone to the customer (below 0) |
+| $\beta_e$, $t_{je}$ | `time_to_end` | minutes from the customer to the day's end zone, pulling the tour toward its end (below 0 or omitted) |
+| $\beta_p$, $p_j$ | `charge` | daily zone charge for a vehicle that [has not paid it](policies.qmd#charges) (below 0) |
+| $\varepsilon_c$ | | [random term](keyed-draws.qmd) for this vehicle and stop |
 
-Customers of the same zone differ only in $w_c$. So the model draws the zone first, with the $w_c$ of its customers added
-up, and then the customer among those of the zone. That is the same logit in two steps, and takes seconds with a million
-households. Nothing is sampled.
+Customers in the same zone differ only in $w_c$. The model therefore draws the zone first (using the summed $w_c$ of its
+customers) and then the customer within that zone. This exact two-step logit evaluates a million households in seconds
+without sampling.
 
-**Restrictions** come in here. A zone has no chance if, in the period of the trip, the vehicle is [banned
-there](policies.qmd#bans), if it would take an electric one out of its [range](policies.qmd#range), or if it has no path. Where
-only electric vehicles may go, customers count for more to these, so that they [take over visits](policies.qmd#bans) of the
-others.
+**Restrictions** apply at this step. A zone is excluded if the vehicle is [banned](policies.qmd#bans) in that period, an
+electric vehicle would exceed its [range](policies.qmd#range), or no path exists. In electric-only zones, customers
+carry higher weight for electric vehicles so they [absorb visits](policies.qmd#bans) from barred vehicles.
 
-**Visits grow less than jobs.** An office of 1,000 people doesn't get 100 times the vans of one of 10. With a `jobs_power` of
-1, large employers and the main roads to them get too many vehicles, and homes too few. Start with 0.5, as for deliveries:
-[Hobart's counts](validation.qmd#hobart) agree.
+**Visits grow slower than jobs.** A 1,000-person office does not receive 100 times the vans of a 10-person one. Setting
+`jobs_power` to 1 overloads large employers and their approach roads while under-serving homes. Start at 0.5, matching
+deliveries and [Hobart's counts](validation.qmd#hobart).
 
-A useful way to read `time` is the time that halves the odds of a customer, $\ln 2 / |\beta_t|$: with −0.15, one that is 4.6
-minutes further has half the chance of another like it.
+To interpret `time`, compute the half-life $\ln 2 / |\beta_t|$: at −0.15, an extra 4.6 minutes halves a customer's odds
+relative to an otherwise identical one.
 
 ```{python}
 import sys
@@ -98,16 +97,17 @@ ax.spines[["top", "right"]].set_visible(False)
 
 ## Another customer, or the end of the day {#go-on}
 
-Every vehicle that goes out has a first customer. After each one, the chance of another is
+Every active vehicle visits at least one customer. After each stop, the probability of continuing is
 
 $$
 P(\text{go on}) = \frac{1}{1 + e^{-(\alpha + \gamma h)}}
 $$
 
-with $\alpha$ the `constant` of `go_on`, $\gamma$ its `hours` and $h$ the hours since the vehicle set out. With $\gamma$
-below 0, a vehicle that has worked for long tends to finish. After `max_hours`, if the segment has it, it always does.
+where $\alpha$ is the `constant` of `go_on`, $\gamma$ is its `hours`, and $h$ is hours since departure. Negative
+$\gamma$ makes longer-working vehicles more likely to finish, and reaching `max_hours` (if set) ends the tour
+immediately.
 
-A vehicle that finishes drives to where its day ends. That trip can end after the limit.
+The final trip back to the day's end zone may finish after `max_hours`.
 
 ```{python}
 hours = np.linspace(0, 12, 121)
@@ -121,5 +121,5 @@ ax.spines[["top", "right"]].set_visible(False)
 
 ## Order in time
 
-Vehicles only move forward in time. The model takes the periods one after the other and moves every vehicle that is out
-until its clock leaves the period, so it needs the skims of one period at a time in its fast memory.
+Vehicles only move forward in time. The model processes periods sequentially, advancing every active vehicle until its
+clock exits the period, so only one period's skims need to sit in fast memory at a time.

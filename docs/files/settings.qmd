@@ -10,36 +10,33 @@ execute:
 from _model import section
 ```
 
-The settings are one YAML file. The paths in it are relative to its folder. An unknown or missing key is an error that
-names it, so a misspelt key never passes unseen.
+The settings live in one YAML file, with paths resolved relative to its folder. Unknown or missing keys raise an error naming the key.
 
 ## General keys
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `firms` | the [list of firms](firms.qmd), a `.csv` or `.parquet` file | required |
-| `households` | the [list of households](households.qmd), a `.csv` or `.parquet` file | none |
-| `persons` | the [list of their persons](households.qmd#persons), a `.csv` or `.parquet` file, for gig workers | none |
-| `zones` | the [zones](zones.qmd): a `.csv` or `.parquet` file, or `{database: <SQLite file>, table: <name>}` | required |
-| `periods` | the name of each period and its start and end hours, such as `am: [7, 9]` | required |
-| `classes` | the [vehicle classes](#classes), by name | required |
-| `segments` | the [segments](#segments), by name | required |
-| `bans` | where [vehicles are not allowed](#bans), by name | none |
+| `firms` | [list of firms](firms.qmd) (`.csv` or `.parquet`) | required |
+| `households` | [list of households](households.qmd) (`.csv` or `.parquet`) | none |
+| `persons` | [list of persons](households.qmd#persons) (`.csv` or `.parquet`), for gig workers | none |
+| `zones` | [zones](zones.qmd): `.csv`, `.parquet` or `{database: <SQLite file>, table: <name>}` | required |
+| `periods` | period names with start and end hours, e.g. `am: [7, 9]` | required |
+| `classes` | [vehicle classes](#classes), by name | required |
+| `segments` | [segments](#segments), by name | required |
+| `bans` | [vehicle bans](#bans), by name | none |
 | `charges` | [daily charges](#charges), by name | none |
-| `seed` | a whole number that every random draw depends on | 1 |
-| `replications` | how many times the day is simulated, with a [smaller weight](../concepts/keyed-draws.qmd#replications) | 1 |
-| `threads` | the threads that the kernel uses, 0 for all | 0 |
-| `intrazonal_ratio` | the time and distance [within a zone](skims.qmd#intrazonal), over those to its nearest neighbour | 0.5 |
+| `seed` | integer seed for all random draws | 1 |
+| `replications` | number of simulated days, each given a [smaller weight](../concepts/keyed-draws.qmd#replications) | 1 |
+| `threads` | kernel threads to use (`0` for all) | 0 |
+| `intrazonal_ratio` | [intrazonal](skims.qmd#intrazonal) time and distance as a share of those to the nearest neighbour | 0.5 |
 
-The periods must cover the 24 hours once. One may go past midnight, such as `night: [19, 3]`.
+Periods must cover all 24 hours once; one period may cross midnight, e.g. `night: [19, 3]`.
 
-**Industries** are the names in the list of firms. Where a key has values by industry, those that it leaves out are 0. A
-name that no firm has is an error.
+**Industries** are the values in the firms table. Omitted industries default to 0; naming an industry absent from the firms table raises an error.
 
 ### The size of a firm {#powers}
 
-`vehicles`, `receives`, `parcels`, `customers` and `suppliers` multiply the value of a firm's industry by its size. Each
-has the same two keys for that ([concept](../concepts/firms.qmd#size)):
+`vehicles`, `receives`, `parcels`, `customers` and `suppliers` scale each firm's industry value by its size using the same two keys ([concept](../concepts/firms.qmd#size)):
 
 ```yaml
 receives:
@@ -50,15 +47,14 @@ receives:
 
 | Key | Meaning | Needed |
 | --- | --- | --- |
-| `jobs_power` | the power of the jobs: a number, or one for each industry that has a value | yes, but for `suppliers`, which have none |
-| `powers` | the power of any other numeric column of the [firms](firms.qmd), such as its floor area: a number, or by industry | no |
+| `jobs_power` | exponent on `jobs`: a number, or one per specified industry | yes, except `suppliers` |
+| `powers` | exponent on any other numeric [firms](firms.qmd) column, such as floor area: a number, or by industry | no |
 
-A column in `powers` needs a value of 0 or more for every firm. Values at size 1 change with the units: the 0.02
-above is for a shop of 1 m².
+Every column in `powers` must be ≥ 0 for all firms. Values at size 1 depend on units (the 0.02 above applies to a 1 m² shop).
 
 ## Vehicle classes {#classes}
 
-A class has the vehicles that firms own of it ([concept](../concepts/firms.qmd#vehicles)), and their limits.
+A class defines the vehicles firms own ([concept](../concepts/firms.qmd#vehicles)) and their operating limits.
 
 ```{python}
 #| output: asis
@@ -67,29 +63,29 @@ section("classes", "lcv")
 
 | Key | Meaning | Needed |
 | --- | --- | --- |
-| `vehicles` | by industry, the vehicles of a firm of one job, on average | for services and goods |
-| `jobs_power`, `powers` | [how they grow](#powers) with the size of the firm | `jobs_power` with `vehicles` |
-| `even` | how evenly firms have them: [lower](../concepts/firms.qmd#vehicles), and fewer firms have more; 1 by default | no |
-| `electric` | the share that is electric, or a column of the firms with it; 0 by default | no |
-| `max_growth` | how many times its size the fleet may have when it is too small for the [deliveries](../concepts/goods.qmd#too-few); 1 by default, which keeps it as it is | no |
-| `tours_a_day` | the tours of a truck that goes out with [deliveries](../concepts/goods.qmd#trucks), on average; 1 by default | no |
-| `max_hours` | the longest day of a vehicle, all its tours included; 24 by default | no |
-| `range` | how far an electric vehicle goes in a day, in km; no limit by default | no |
-| `speed` | in km/h, for [times from distances](skims.qmd#classes), the same at all hours, as of bikes; by default the times of the skims | no |
-| `kwh_per_km`, `charger_kw` | for [charging](../concepts/policies.qmd#charging): the energy for a km, and the power of the charger | no, but both or none |
+| `vehicles` | mean vehicles for a one-job firm, by industry | for services and goods |
+| `jobs_power`, `powers` | [scaling with firm size](#powers) | `jobs_power` with `vehicles` |
+| `even` | fleet spread across firms: [lower values](../concepts/firms.qmd#vehicles) concentrate vehicles in fewer firms (default 1) | no |
+| `electric` | electric share, or a firms column giving it (default 0) | no |
+| `max_growth` | maximum fleet multiplier when too small for [deliveries](../concepts/goods.qmd#too-few) (default 1, fixed fleet) | no |
+| `tours_a_day` | mean tours per active [delivery truck](../concepts/goods.qmd#trucks) (default 1) | no |
+| `max_hours` | maximum daily hours for a vehicle across all tours (default 24) | no |
+| `range` | daily range of an electric vehicle in km (default unlimited) | no |
+| `speed` | constant speed in km/h for [distance-based times](skims.qmd#classes) at all hours, e.g. bikes (default: skim times) | no |
+| `kwh_per_km`, `charger_kw` | [charging](../concepts/policies.qmd#charging) energy per km and charger power | both or neither |
 
-A class for the vans of parcel depots, or the vehicles of gig workers, alone may be empty: `van: {}`.
+A class used solely for parcel-depot vans or gig-worker vehicles may be empty: `van: {}`.
 
 ## Segments {#segments}
 
-A segment may not have the name of a class. These keys are shared by segments:
+Segment names must differ from class names. Shared segment keys:
 
 | Key | Meaning |
 | --- | --- |
 | `chain` | `services`, `goods`, `parcels`, `gig` or `on_demand` |
-| `class`, or `vehicles` for goods | the vehicle class, one of `classes`; goods take a list of them, gig deliveries [one or several](#gig), and on-demand deliveries none |
-| `start_hours` | shares of the tours by clock hour of the start, 0 to 23; they are scaled to add up to 1; not in on-demand deliveries |
-| `stop_minutes` | how long each stop takes; in gig deliveries, only with parcels |
+| `class`, or `vehicles` for goods | vehicle class from `classes`: a list for goods, [one or several](#gig) for gig deliveries, omitted for on-demand deliveries |
+| `start_hours` | tour start shares by clock hour (0 to 23), normalised to sum to 1; omitted for on-demand deliveries |
+| `stop_minutes` | stop duration in minutes; in gig deliveries, used only with parcels |
 
 ### Services {#services}
 
@@ -100,11 +96,11 @@ section("segments", "trades")
 
 | Key | Meaning |
 | --- | --- |
-| `goes_out` | by industry, the [share of the vehicles](../concepts/services.qmd#goes-out) of the class that work in this segment today |
-| `go_on` | `constant` and, optionally, `hours`: the utility of another stop, and what each hour since the start adds to it ([concept](../concepts/services.qmd#go-on)) |
-| `customers` | [who they are](#customers) |
-| `driver_home`, optional | `start` and `end`, the shares that start and end at the driver's home, and `time`, the coefficient per minute between it and the firm ([concept](../concepts/services.qmd#driver-home)); needs `households` |
-| `max_hours`, optional | hours since the start after which no other stop is made; 24 at most and by default |
+| `goes_out` | [share of class vehicles](../concepts/services.qmd#goes-out) working in this segment today, by industry |
+| `go_on` | `constant` and optional `hours`: base utility of another stop and increment per elapsed hour ([concept](../concepts/services.qmd#go-on)) |
+| `customers` | [customer weights and costs](#customers) |
+| `driver_home`, optional | `start` and `end` shares starting/ending at the driver's home, and `time` coefficient per minute between home and firm ([concept](../concepts/services.qmd#driver-home)); requires `households` |
+| `max_hours`, optional | hours since start after which no further stop is made (max and default 24) |
 
 ### Goods deliveries {#goods}
 
@@ -115,12 +111,12 @@ section("segments", "deliveries")
 
 | Key | Meaning |
 | --- | --- |
-| `vehicles` | the [classes that it uses](../concepts/goods.qmd#type), up to 4, the one that it prefers first |
-| `receives` | the [deliveries a day](../concepts/goods.qmd#deliveries) at each firm and household: `firms`, by industry, with `jobs_power` and `powers` for [their size](#powers); and `households`, by column, with `constant` for all |
-| `suppliers` | [who brings them](../concepts/goods.qmd#suppliers): `firms`, the weight of each industry; `vehicles_power`, the power of the vehicles that a firm has for it; `powers`, optional, [of other columns](#powers); and `time`, the coefficient per free-flow minute from the supplier |
-| `max_stops` | the most stops of a tour: a number; one by class, such as `{rigid: 12, lcv: 5}`; or, for [rounds of each firm](../concepts/goods.qmd#rounds), the share of the firms by number of stops, scaled to add up to 1 |
-| `stop_hours`, optional | the most hours that a tour spends at its stops, which take less than `stop_minutes` in long ones |
-| `max_hours` | the most hours of a tour, driving and stops, on free-flow times |
+| `vehicles` | up to 4 [classes used](../concepts/goods.qmd#type), in preference order |
+| `receives` | [daily deliveries](../concepts/goods.qmd#deliveries) per firm and household: `firms` by industry with `jobs_power` and `powers` for [size](#powers); `households` by column, with `constant` for all |
+| `suppliers` | [delivery senders](../concepts/goods.qmd#suppliers): `firms` industry weights; `vehicles_power` exponent on the firm's vehicles for this segment; optional `powers` for [other columns](#powers); `time` coefficient per free-flow minute from the supplier |
+| `max_stops` | maximum stops per tour: a number, a class mapping such as `{rigid: 12, lcv: 5}`, or firm shares by stop count (normalised to 1) for [firm-specific rounds](../concepts/goods.qmd#rounds) |
+| `stop_hours`, optional | maximum hours a tour spends at stops; long tours spend less than `stop_minutes` per stop |
+| `max_hours` | maximum tour hours (driving plus stops) on free-flow times |
 
 ### Parcels {#parcels}
 
@@ -131,10 +127,10 @@ section("segments", "parcels")
 
 | Key | Meaning |
 | --- | --- |
-| `parcels` | the stops a day at each household and firm ([concept](../concepts/parcels.qmd#parcels)): `households`, by column, with `constant` for all; and `firms`, by industry, with `jobs_power` and `powers` for [their size](#powers) |
-| `carriers` | the share of each carrier, by the column of the zones with the `zone_id` of [the depot that serves the zone](../concepts/parcels.qmd#carriers); they are scaled to add up to 1 |
-| `max_stops`, `max_hours` | as for goods, with one number for all |
-| `electric`, optional | the share of the vans that is electric, or a column of the zones with that of each depot; by default that of the class, if a number |
+| `parcels` | daily stops per household and firm ([concept](../concepts/parcels.qmd#parcels)): `households` by column with `constant` for all; `firms` by industry with `jobs_power` and `powers` for [size](#powers) |
+| `carriers` | carrier shares keyed by the zone column holding [the serving depot's `zone_id`](../concepts/parcels.qmd#carriers), normalised to sum to 1 |
+| `max_stops`, `max_hours` | as for goods, given as single numbers |
+| `electric`, optional | electric share of depot vans, or a zone column giving each depot's share (default: the class's numeric `electric` share) |
 
 ### Gig deliveries {#gig}
 
@@ -146,18 +142,17 @@ section("segments", "riders")
 
 | Key | Meaning |
 | --- | --- |
-| `class` | the class of the workers, or, by class, the `share` of them who have it and, optionally, a `where` of its own, on top of `workers.where` ([concept](../concepts/gig.qmd#vehicles)); the shares are scaled to add up to 1 |
-| `works_for` | the segments whose deliveries the workers bring, one name or a list: at most one of [parcels](#parcels), and any number of [on-demand deliveries](#on-demand) |
-| `zones`, optional | where the customers are of the parcels and orders that they bring: a list of zone ids, or a column of the zones with 1 for these and 0 for the others; everywhere by default |
-| `workers` | `number`, how many work a day; `time`, the coefficient per free-flow minute between home and where they start; and, optionally, `where`, [who may work](../concepts/gig.qmd#workers): by column of the persons or households, a value, a list of values, or `{min: ..., max: ...}` with one or both |
-| `max_hours` | the most hours from leaving home, at one of the `start_hours`, to being back, 24 at most: a number, or the shares of the workers by their hours |
-| `electric`, optional | the share of their vehicles that is electric, or a column of the households with it; by default that of the class. Only with a single class |
-| `max_stops` | with parcels: the most that a worker loads |
-| `carriers`, optional | with parcels: a list of [the carriers that have them](../concepts/gig.qmd#depots); by default all of that segment |
-| `depots`, optional | with parcels: the zones of the depots that have them, given as in `zones` |
+| `class` | a single vehicle class, or a mapping by class with `share` (normalised to 1) and optional `where` added on top of `workers.where` ([concept](../concepts/gig.qmd#vehicles)) |
+| `works_for` | segment name or list served by these workers: at most one [parcels](#parcels) segment and any number of [on-demand](#on-demand) segments |
+| `zones`, optional | customer zones served: list of zone IDs or a 0/1 zone column (default: all zones) |
+| `workers` | `number` working per day; `time` coefficient per free-flow minute between home and starting point; optional `where` filter ([who may work](../concepts/gig.qmd#workers)) by person or household column as a value, list of values, or `{min: ..., max: ...}` with one or both bounds |
+| `max_hours` | maximum hours from leaving home (at `start_hours`) to returning, up to 24: a number, or worker shares by hour count |
+| `electric`, optional | electric share of worker vehicles, or a household column giving it (default: class value); valid only with a single class |
+| `max_stops` | with parcels: maximum stops a worker loads |
+| `carriers`, optional | with parcels: list of [participating carriers](../concepts/gig.qmd#depots) (default: all carriers of that segment) |
+| `depots`, optional | with parcels: participating depot zones, specified as in `zones` |
 
-`max_stops`, `stop_minutes`, `carriers` and `depots` are about parcels. The first two are needed with a segment of
-parcels in `works_for`, and all four are refused without one.
+`max_stops`, `stop_minutes`, `carriers` and `depots` apply only to parcels: the first two are required when `works_for` includes a parcel segment, and all four are rejected otherwise.
 
 ### On-demand deliveries {#on-demand}
 
@@ -166,35 +161,33 @@ parcels in `works_for`, and all four are refused without one.
 section("segments", "meals")
 ```
 
-A segment of on-demand deliveries is [only a demand](../concepts/on_demand.qmd), without vehicles or workers. At least
-one [gig](#gig) segment names it in `works_for`.
+An on-demand segment defines [demand only](../concepts/on_demand.qmd), with no vehicles or workers of its own. At least one [gig](#gig) segment must list it in `works_for`.
 
 | Key | Meaning |
 | --- | --- |
-| `orders` | the orders a day of each [household and firm](../concepts/on_demand.qmd#orders) that gets them: `households`, by column, with `constant` for all; and `firms`, by industry, with `jobs_power` and `powers` for [their size](#powers) |
-| `order_hours` | the shares of the orders by the clock hour, 0 to 23, in which they are asked for |
-| `pickups` | [who sends them](../concepts/on_demand.qmd#pickups): weights of `firms` and `households`, given as in `orders`; and `time`, the coefficient per minute from there to the customer |
-| `pickup_minutes` | how long it takes to pick an order up |
-| `max_minutes` | the most minutes from when an order is asked for to the door |
+| `orders` | daily orders per receiving [household and firm](../concepts/on_demand.qmd#orders): `households` by column with `constant` for all; `firms` by industry with `jobs_power` and `powers` for [size](#powers) |
+| `order_hours` | order shares by request clock hour (0 to 23) |
+| `pickups` | [order senders](../concepts/on_demand.qmd#pickups): `firms` and `households` weights as in `orders`, plus `time` coefficient per minute from pickup to customer |
+| `pickup_minutes` | pickup duration in minutes |
+| `max_minutes` | maximum minutes from order request to delivery |
 
 ### Customers of services {#customers}
 
 | Key | Meaning |
 | --- | --- |
-| `firms` | the weight of each industry |
-| `jobs_power`, `powers` | [how it grows](#powers) with the size of the firm; `jobs_power` is needed with `firms` |
-| `households` | the weight of each column of the households, added up; `constant` is the same for all |
-| `time` | coefficient per minute, from where the vehicle is |
-| `time_to_end`, optional | coefficient per minute from the customer to where the day ends |
-| `charge` | coefficient per unit of [daily charge](#charges); needed where the class has charges |
-| `weight`, optional | the zone column that multiplies the weights, which [`calibrate(zone_stops=True)`](../concepts/calibration.qmd#zone-stops) writes |
+| `firms` | weight per industry |
+| `jobs_power`, `powers` | [scaling with firm size](#powers); `jobs_power` is required with `firms` |
+| `households` | additive weight per household column; `constant` applies to all |
+| `time` | coefficient per minute from the vehicle's current zone |
+| `time_to_end`, optional | coefficient per minute from the customer to the day's end zone |
+| `charge` | coefficient per unit of [daily charge](#charges); required where the class faces charges |
+| `weight`, optional | zone column multiplying weights, written by [`calibrate(zone_stops=True)`](../concepts/calibration.qmd#zone-stops) |
 
-Give `firms`, `households` or both. Coefficients of time and of charges are normally below 0. The model takes any value,
-and the [Explore](../explore/index.qmd) page warns of those above 0.
+Specify `firms`, `households` or both. Time and charge coefficients are normally negative; the model accepts any value, and [Explore](../explore/index.qmd) warns on positive ones.
 
 ## Bans {#bans}
 
-Each ban has a name of your choice, which the messages use:
+Each ban has a user-chosen name reported in diagnostics:
 
 ```yaml
 bans:
@@ -204,14 +197,12 @@ bans:
 
 | Key | Meaning |
 | --- | --- |
-| `zones` | a list of zone ids, or the name of a column of the [zones](zones.qmd) with 1 where it holds and 0 elsewhere |
-| `vehicles` | the classes that are not allowed there |
-| `fuel`, optional | `combustion`, for only those vehicles of the classes; without it, all of them |
-| `periods`, optional | the periods in which it holds; without it, the whole day |
+| `zones` | list of zone IDs, or a [zones](zones.qmd) column with 1 where banned and 0 elsewhere |
+| `vehicles` | banned vehicle classes |
+| `fuel`, optional | `combustion` to restrict to combustion vehicles (default: all fuels) |
+| `periods`, optional | periods when the ban applies (default: all day) |
 
-**A firm can't have a vehicle that is banned in its zone all day**, and neither can a parcel depot. If the list of firms
-gives it one, reading the settings raises an exception that names the firms ([what is
-checked](../concepts/policies.qmd#own)).
+**A firm or parcel depot cannot own a vehicle banned in its zone all day.** If the firms table assigns one, loading the settings raises an exception naming those firms ([what is checked](../concepts/policies.qmd#own)).
 
 ## Daily charges {#charges}
 
@@ -220,13 +211,11 @@ charges:
   cordon: {zones: [4, 6, 7, 31], vehicles: [lcv], price: 15}
 ```
 
-They have the keys of the bans, and `price`: what a vehicle pays [once a day](../concepts/policies.qmd#charges), in any
-currency. `fuel` may also be `electric`. Where charges overlap, the largest counts.
+Charges take the same keys as bans plus `price`: the [once-daily fee](../concepts/policies.qmd#charges) in any currency. `fuel` may also be `electric`. Where charges overlap, the highest price applies.
 
 ## Changing values in Python
 
-`model.settings.classes`, `segments`, `bans` and `charges` hold the sections as nested dictionaries. Change them between
-runs, and write them back with [`write_settings`](`simplefreight.FreightModel.write_settings`):
+`model.settings.classes`, `segments`, `bans` and `charges` expose each section as nested dictionaries. Edit them between runs and save changes with [`write_settings`](`simplefreight.FreightModel.write_settings`):
 
 ```python
 model.settings.classes["lcv"]["electric"] = 0.3
@@ -238,14 +227,14 @@ model.write_settings("freight/more_stops.yml")
 
 ## From version 0.1.0
 
-Version 0.1.0 had rates by zone and no lists, so its settings need to be written again:
+Version 0.1.0 used zone-level rates without firm or household lists, so its settings must be rewritten:
 
 | Before | Now |
 | --- | --- |
-| `vehicle_days` by zone column | `vehicles` of the class and `goes_out`, by industry of the firm |
-| `stops` by zone column | `receives` or `parcels` of households and firms |
+| `vehicle_days` by zone column | class `vehicles` and segment `goes_out`, by firm industry |
+| `stops` by zone column | `receives` or `parcels` on households and firms |
 | `tour: sequential`, `tour: planned` | `chain: services`, `chain: goods` or `chain: parcels` |
 | `next_stop: {size: ...}` | `customers: {firms: ..., households: ...}` |
 | a table of zone rules | `bans` and `charges` |
-| `classes`, a list of names | `classes` by name, with the `vehicles` of the firms |
-| `driver_home: {size: ...}` | the households of the list |
+| `classes`, a list of names | `classes` by name, with firm `vehicles` |
+| `driver_home: {size: ...}` | the households table |
