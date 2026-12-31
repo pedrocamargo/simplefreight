@@ -93,7 +93,9 @@ Add new public classes under `quartodoc.sections` in `docs/_quarto.yml`. Add new
 `title`, `description`, `categories` and `order` in the front matter.
 
 The `Documentation` workflow builds the site and checks links on pull requests, and publishes to
-<https://pedrocamargo.github.io/simplefreight/> on pushes to `main`.
+<https://pedrocamargo.github.io/simplefreight/> on pushes to `main` and on releases. Pull requests from branches of this
+repository get a preview at `https://pedrocamargo.github.io/simplefreight/pr-preview/pr-<number>/`, linked in a pull
+request comment and removed on close.
 
 ## Releases
 
@@ -101,8 +103,10 @@ The `Documentation` workflow builds the site and checks links on pull requests, 
 
 In the [GitHub repository](https://github.com/pedrocamargo/simplefreight) settings:
 
-- **Pages**: set the source to GitHub Actions.
-- **Environments**: create `pypi`.
+- **Pages**: after the first push to `main` creates the `gh-pages` branch, deploy from that branch, folder `/ (root)`.
+  The workflow publishes the site and pull request previews there.
+- **Environments**: create `pypi`. If the `github-pages` environment restricts deployment branches and tags, allow
+  `gh-pages`.
 
 On PyPI, configure a [trusted publisher](https://docs.pypi.org/trusted-publishers/) to publish via OIDC without storing
 tokens. Before the first release creates the project, add it as a
@@ -130,7 +134,7 @@ settings:
 
 3. Publish a GitHub release for the tag with release notes.
 
-Publishing triggers the `Wheels` workflow, which builds the sdist and each wheel in separate jobs, tests the model
-against each wheel and uploads all artefacts to PyPI.
+Publishing triggers `Wheels` (building the sdist and each wheel in separate jobs, testing the model against each wheel
+and uploading all artefacts to PyPI) and `Documentation` (republishing the site).
 
 PyPI rejects duplicate filenames, so fixing a published release requires a new version.

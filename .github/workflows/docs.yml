@@ -1,24 +1,31 @@
 name: Documentation
 
-# Every run builds the site and checks its links. Runs on main also publish it to GitHub Pages, whose source in the
-# repository's settings is GitHub Actions.
+# Every run builds the site and checks its links. Runs on main and on release tags publish it to the gh-pages branch,
+# which GitHub Pages serves; a pull request from this repository gets a preview there, under pr-preview/pr-<number>/,
+# until it closes. Pushes are limited to main: a release's tag push would share the release run's concurrency group and
+# could cancel it.
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, reopened, synchronize, closed]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Only superseded pull request builds are cancelled, so that a deployment always finishes
+# Only superseded pull request builds are cancelled, so that a deployment always finishes. Pull requests go by number
+# because the ref is main when a merged one closes, which would cancel the deployment of that merge.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     name: Build the site
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -51,21 +58,63 @@ jobs:
           args: --offline --include-fragments --no-progress docs/_site
           fail: true
 
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
+          name: site
           path: docs/_site
+          retention-days: 1
 
   publish:
     name: Publish to GitHub Pages
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      contents: write
+    concurrency:
+      group: pages
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site
+
+      # Bypass Jekyll processing on GitHub Pages
+      - run: touch site/.nojekyll
+
+      # Rebase onto gh-pages and keep pr-preview/ intact so active previews remain live
+      - uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: site
+          branch: gh-pages
+          clean-exclude: pr-preview/
+          force: false
+
+  # Restricted to branches in this repository, since fork tokens lack write access
+  preview:
+    name: Preview on GitHub Pages
+    if: >-
+      !cancelled() && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (needs.build.result == 'success' || github.event.action == 'closed')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - if: github.event.action != 'closed'
+        uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site
+
+      # Deploys on every push, comments the link, and removes the preview on closing. Versions from 1.7 on expect
+      # 40-character commit ids, and this repository's are 64 (SHA-256)
+      - uses: rossjrw/pr-preview-action@v1.6.3
+        with:
+          source-dir: site
