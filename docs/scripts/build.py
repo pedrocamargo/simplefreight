@@ -78,6 +78,8 @@ def examples() -> None:
     """
     os.environ["JUPYTER_PATH"] = str(Path(sys.prefix) / "share" / "jupyter")  # this environment's kernel
     os.environ["AEQ_SHOW_PROGRESS"] = "FALSE"  # no progress bars in the pages
+    # Each example uses all cores. Threads that wait give theirs up, or examples side by side can take ten times as long
+    os.environ["OMP_WAIT_POLICY"] = "passive"
     folder = DOCS / "examples"
     scripts = sorted(folder.glob("plot_*.py"))
     names = {script.stem.removeprefix("plot_") for script in scripts}
