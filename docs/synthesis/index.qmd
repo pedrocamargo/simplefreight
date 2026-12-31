@@ -1,10 +1,11 @@
 ---
 title: "Synthetic firms"
-description: "The list of firms that the model starts from: by zone, industry and jobs, from a register or a few totals."
 ---
 
-The model starts from a [list of firms](../concepts/firms.qmd), as jobs alone say little about how many vehicles a place
-needs. A hundred jobs in one factory and a hundred jobs in thirty shops don't get the same deliveries, because shipments
+
+Simplefreight requires a [list of firms](../concepts/firms.qmd) to simulate commercial vehicle movements within a modelling area.
+Empirical evidence shows that jobs alone do not tell the whole story about how many shipments start/arrive at a company.
+A hundred jobs in one factory and a hundred jobs in thirty shops don't get the same deliveries, because shipments
 get larger with the flow of goods and not only more frequent [@combes2012].
 
 Few places publish such a list. [](`~simplefreight.synthesis.synthesise_firms`) makes them from the tables that you have. It is
