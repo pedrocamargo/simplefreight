@@ -35,7 +35,7 @@ table of zones, in Parquet, CSV or the project's database. These pages give the 
 ## The example model
 
 The model of Mount Isa, Queensland, is an AequilibraE project ([download](../downloads/mount_isa.7z)) of 52 zones, the
-same as that of simpletour's example. Its freight model is in `freight/`, and **all of its values are made up**. This is
+same as that of simpletour's [Mount Isa example](https://pedrocamargo.github.io/simpletour/downloads/mount_isa.7z). Its freight model is in `freight/`, and **all of its values are made up**. This is
 its `settings.yml`:
 
 ```{python}
