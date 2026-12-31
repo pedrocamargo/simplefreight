@@ -105,16 +105,8 @@ models of Toowoomba, São Paulo and Chicago.
 
 ## Licence
 
-simplefreight is dual-licensed, at your option:
-
-- the [GNU Affero General Public License](https://github.com/pedrocamargo/simplefreight/blob/main/COPYING), version 3
-  or later, which allows commercial use, with derivative works that you distribute or offer over a network published
-  under the same terms;
-- a [commercial licence](https://github.com/pedrocamargo/simplefreight/blob/main/LICENSE-COMMERCIAL.md), for those who
-  need other terms.
-
-See [LICENSE](https://github.com/pedrocamargo/simplefreight/blob/main/LICENSE). Please refer to simplefreight in the
-documentation of work developed with it.
+simplefreight is under the [MIT License](https://github.com/pedrocamargo/simplefreight/blob/main/LICENSE). Please refer
+to simplefreight in the documentation of work developed with it.
 
 ## Contributing
 
