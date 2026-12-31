@@ -1,5 +1,8 @@
 # Chicago trial: do tours put trucks on better roads than a gravity model?
 
+**The model copies of this trial, `project/`, were deleted on 31 December 2026.** The model is `Models/Chicago`; a script that reads a copy
+needs a new one.
+
 A test of the structure alone, on fixed paths. simplefreight's tours get the zone totals, trips, km and hours of the
 gravity step of the Chicago model, for its three truck sizes. All that is left to differ is which zones the trips join.
 Both are loaded on the least-cost paths at the road times of the model's saved run and compared with 3,232 counts that

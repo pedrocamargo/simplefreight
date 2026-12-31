@@ -1,5 +1,8 @@
 # São Paulo trial: goods tours from a survey, checked against truck counts
 
+**The model copies of this trial, `project/`, were deleted on 31 December 2026.** The model is `Models/Sao_Paulo`; a script that reads a copy
+needs a new one.
+
 simplefreight with rates, stops, distances and hours estimated from the freight survey of São Paulo's businesses, beside
 the gravity step of the São Paulo model. The model itself is only read. **Goods only: the survey has no trades or
 services**, so vans here are goods vans, and nothing checks them, as the counts don't separate vans from cars.

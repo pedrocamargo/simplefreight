@@ -1,5 +1,8 @@
 # simplefreight in the Toowoomba model
 
+**The model copies of this trial, `runs/`, were deleted on 31 December 2026.** The model is `Models/toowoomba_07`; a script that reads a copy
+needs a new one. Small results of its runs are in `work/run_results`.
+
 28 December 2026. Two copies of the Toowoomba model, one with its gravity step for commercial vehicles and one with the
 tours of simplefreight in its place. The model itself was only read.
 
